@@ -18,20 +18,15 @@ const SPAM_WARNING = 'Si no ves este correo, revisa la carpeta de spam y marca e
 /** Configuración efectiva del OTP para el proyecto actual. */
 function getOtpConfig() {
   const env = getEnv();
-  const ttlMinutes = Math.max(1, Number(env.OTP_TTL_MINUTES) || DEFAULT_TTL_MINUTES);
-  const length = Math.min(8, Math.max(4, Number(env.OTP_LENGTH) || DEFAULT_LENGTH));
-  const maxAttempts = Math.max(1, Number(env.OTP_MAX_ATTEMPTS) || DEFAULT_MAX_ATTEMPTS);
-  const resendCooldownSeconds = Math.max(
-    0,
-    Number(env.OTP_RESEND_COOLDOWN_SECONDS) || DEFAULT_RESEND_COOLDOWN_SECONDS,
-  );
 
+  // El OTP es fijo por diseño: 6 dígitos y 10 minutos. El secreto de firma
+  // reutiliza JWT_SECRET para no introducir otra credencial operativa.
   return {
-    ttlMinutes,
-    length,
-    maxAttempts,
-    resendCooldownMs: resendCooldownSeconds * 1000,
-    secret: env.OTP_SECRET || env.JWT_SECRET,
+    ttlMinutes: DEFAULT_TTL_MINUTES,
+    length: DEFAULT_LENGTH,
+    maxAttempts: DEFAULT_MAX_ATTEMPTS,
+    resendCooldownMs: DEFAULT_RESEND_COOLDOWN_SECONDS * 1000,
+    secret: env.JWT_SECRET,
   };
 }
 

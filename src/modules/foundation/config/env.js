@@ -20,11 +20,6 @@ function loadFoundationEnv(options = {}) {
     ADMIN_EMAIL: { required: true },
     ADMIN_PASSWORD: { required: true },
     ADMIN_FULLNAME: { required: true },
-    OTP_TTL_MINUTES: { type: 'number', default: 10 },
-    OTP_LENGTH: { type: 'number', default: 6 },
-    OTP_MAX_ATTEMPTS: { type: 'number', default: 5 },
-    OTP_RESEND_COOLDOWN_SECONDS: { type: 'number', default: 60 },
-    OTP_SECRET: { default: '' },
   }, {
     path: options.path ?? process.cwd(),
     environment: options.environment ?? process.env.NODE_ENV ?? 'development',

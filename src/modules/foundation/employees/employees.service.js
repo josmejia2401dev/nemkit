@@ -86,7 +86,7 @@ class EmployeesService extends BaseService {
   async getPaymentSnapshot(id, userId) {
     const employee = await this.getOwned(id, userId);
     return {
-      employeeId: employee._id,
+      employeeId: employee.id ?? employee._id,
       employeeSnapshot: {
         name: employee.name,
         documentType: employee.documentType || '',

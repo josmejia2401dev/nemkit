@@ -100,7 +100,7 @@ const buildMatcher = (pattern) => {
   }
 
   if (pattern.includes('*')) {
-    const regex = new RegExp('^' + pattern.replace(/\./g, '\\.').replace(/\*/g, '[^.]+') + '$');
+    const regex = new RegExp('^' + pattern.replace(/\./g, '\\.').replace(/\*/g, '[^/]+') + '$');
     return { type: 'regex', regex };
   }
 

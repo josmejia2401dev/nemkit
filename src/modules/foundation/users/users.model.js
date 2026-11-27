@@ -1,0 +1,62 @@
+'use strict';
+
+const { mongoose, applyPlatformSchema, RECORD_STATUS } = require('../internal');
+const { getRoles, getBusinessTypes } = require('../context');
+const { ACCOUNT_TYPES } = require('./users.constants');
+const { DEFAULT_PLAN } = require('../limits/limits.constants');
+
+const UserSchema = applyPlatformSchema({
+  fullName:     { type: String, required: true, trim: true, maxlength: 100 },
+  email:        { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
+  passwordHash: { type: String, required: true, select: false },
+  roles:        [{ type: String, enum: getRoles(), default: 'USER' }],
+  accountType:  { type: String, enum: ACCOUNT_TYPES, default: null, index: true },
+  // Nombre de la empresa (solo lo diligencia el dueño de la cuenta).
+  companyName:  { type: String, trim: true, default: '', maxlength: 100 },
+  // Tipo de negocio del dueño: activa funciones específicas (p. ej. cocina).
+  businessType: { type: String, enum: getBusinessTypes(), default: 'retail' },
+  // Referencia al plan. Precio y límites se resuelven siempre desde
+  // `limits.constants.js`; aquí solo se guarda el código del plan.
+  limitUsage: {
+    plan: {
+      code: { type: String, default: DEFAULT_PLAN },
+    },
+    used: {
+      // Consumo del mes (`YYYY-MM`). Los límites `total` no usan este bloque.
+      period: { type: String, default: null },
+      values: { type: mongoose.Schema.Types.Mixed, default: {} },
+      updatedAt: { type: Date, default: null },
+    },
+  },
+  // Usuario dueño de la empresa asociada; null para cuentas sin empresa.
+  userId:       { type: Number, default: null, index: true },
+  // Empleado vinculado (si el usuario es un acceso creado para un empleado).
+  employeeId:   { type: Number, default: null, index: true },
+  security: {
+    loginAttempts:      { type: Number, default: 0 },
+    lastLockedAt:       { type: Date, default: null },
+    lockedUntil:        { type: Date, default: null },
+    lastLoginAt:        { type: Date, default: null },
+    mustChangePassword: { type: Boolean, default: false },
+    passwordResetToken: { type: String, default: null, select: false },
+    passwordResetExpires: { type: Date, default: null, select: false },
+  },
+});
+
+// Email único entre usuarios no eliminados. Parcial para permitir reutilizar el
+// email de una cuenta dada de baja lógicamente, sin chocar con el borrado suave.
+// Los índices parciales de MongoDB no admiten $ne; se listan los estados vigentes.
+UserSchema.index(
+  { email: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      recordStatus: {
+        $in: [RECORD_STATUS.ACTIVE, RECORD_STATUS.INACTIVE, RECORD_STATUS.ARCHIVED],
+      },
+    },
+  },
+);
+UserSchema.index({ recordStatus: 1, _id: 1 });
+
+module.exports = mongoose.model('foundation_users', UserSchema, 'foundation_users');

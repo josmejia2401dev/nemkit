@@ -1,0 +1,88 @@
+'use strict';
+
+const { configureFoundation, isConfigured, getContext } = require('./context');
+const {
+  LIMIT_PERIOD,
+  BUSINESS_TIMEZONE,
+  PLANS,
+  DEFAULT_PLAN,
+  LIMIT_LABELS,
+} = require('./limits/limits.constants');
+const { ACCOUNT_TYPE, ACCOUNT_TYPES } = require('./users/users.constants');
+const { paginationOptions, escapeRegex } = require('./query.utils');
+
+const constants = Object.freeze({
+  LIMIT_PERIOD,
+  BUSINESS_TIMEZONE,
+  PLANS,
+  DEFAULT_PLAN,
+  LIMIT_LABELS,
+  ACCOUNT_TYPE,
+  ACCOUNT_TYPES,
+});
+
+/**
+ * Builds the foundation surface for the implementing project.
+ *
+ * Does NOT start a server, does NOT connect to Mongo and does NOT read `.env`.
+ * All project dependencies (env, logger, counters, metrics, plans) are injected.
+ *
+ * @param {Object} options — see configureFoundation()
+ * @returns {{ router: import('express').Router, models: Object, services: Object, middlewares: Object, seedAdmin: Function, syncIndexes: Function, constants: Object }}
+ */
+function createFoundation(options = {}) {
+  configureFoundation(options);
+
+  // Loaded lazily: models/services read the injected context at require time.
+  const models = {
+    User: require('./users/users.model'),
+    Token: require('./tokens/tokens.model'),
+    Employee: require('./employees/employees.model'),
+    Feedback: require('./feedback/feedback.model'),
+  };
+
+  const services = {
+    users: require('./users/users.service').usersService,
+    employees: require('./employees/employees.service').employeesService,
+    tokens: require('./tokens/tokens.service').tokensService,
+    limits: require('./limits/limits.service').limitsService,
+    feedback: require('./feedback/feedback.service').feedbackService,
+    auth: require('./auth-users/auth-users.service').authService,
+    authEmployee: require('./auth-employees/auth-employees.service').authEmployeeService,
+    usersProfile: require('./users-profile/users-profile.service').profileService,
+    employeesProfile: require('./employees-profile/employees-profile.service').employeesProfileService,
+    sysOverview: require('./sys-overview/sys-overview.service').platformOverviewService,
+    sysCompanies: require('./sys-companies/sys-companies.service').platformCompaniesService,
+    sysUsers: require('./sys-users/sys-users.service').platformUsersService,
+    sysEmployees: require('./sys-employees/sys-employees.service').platformEmployeesService,
+  };
+
+  const middlewares = {
+    ...require('./middlewares/auth.middleware'),
+    ...require('./middlewares/users.middleware'),
+    ...require('./middlewares/employees.middleware'),
+    ...require('./middlewares/sys.middleware'),
+    ...require('./middlewares/authorize.middleware'),
+  };
+
+  const router = require('./routes/foundation.routes');
+  const seedAdmin = require('./seeds/admin-seed').seedAdminUser;
+
+  const syncIndexes = async () => {
+    for (const model of Object.values(models)) {
+      await model.syncIndexes();
+    }
+  };
+
+  return { router, models, services, middlewares, seedAdmin, syncIndexes, constants };
+}
+
+module.exports = {
+  createFoundation,
+  configureFoundation,
+  isConfigured,
+  getContext,
+  constants,
+  paginationOptions,
+  escapeRegex,
+};

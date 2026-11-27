@@ -4,5 +4,6 @@ const { applyPlatformSchema, RECORD_STATUS, platformFields } = require('./platfo
 const { BaseRepository } = require('./base-repository');
 const { MongoRepository } = require('./mongo-repository');
 const { BaseService } = require('./base-service');
+const { applyMongoTimeout } = require('./mongo-query');
 
-module.exports = { applyPlatformSchema, RECORD_STATUS, platformFields, BaseRepository, MongoRepository, BaseService };
+module.exports = { applyPlatformSchema, RECORD_STATUS, platformFields, BaseRepository, MongoRepository, BaseService, applyMongoTimeout };

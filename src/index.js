@@ -26,6 +26,7 @@ const queue = require('./modules/queue');
 const seeds = require('./modules/seeds');
 const events = require('./modules/events');
 const system = require('./modules/system');
+const foundation = require('./modules/foundation');
 
 // Expose underlying libs for direct access
 const express = require('express');
@@ -80,6 +81,10 @@ module.exports = {
   // System
   ...system,
 
+  // Foundation (opt-in factory; does not start a server or connect Mongo)
+  createFoundation: foundation.createFoundation,
+  foundation,
+
   // Named module access
-  modules: { core, data, http, security, observability, logs, cache, helpers, validators, storage, queue, seeds, events, system },
+  modules: { core, data, http, security, observability, logs, cache, helpers, validators, storage, queue, seeds, events, system, foundation },
 };

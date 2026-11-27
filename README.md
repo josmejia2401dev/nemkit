@@ -33,9 +33,39 @@ nemkit/src/modules/
 ├── queue/          → Cola de tareas en memoria (concurrency, retry, DLQ, priority)
 ├── seeds/          → Seeder para data por defecto (upsert, bulk, dry run)
 ├── system/         → Métricas de máquina, CPU, cgroups (Docker/Render) y sampler
+├── foundation/     → Auth, usuarios, tokens, empleados, feedback, límites y sys
 ├── helpers/        → UniqueNumberUtil, pagination, date, queryFilters
 └── validators/     → Validador schema-based (sin express-validator)
 ```
+
+## Foundation
+
+`nemkit` incluye un foundation transversal listo para montar en cualquier API.
+No arranca servidor, no conecta Mongo y no lee `.env`: el proyecto inyecta su
+entorno, logger, planes, contadores y métricas.
+
+```js
+const { createFoundation } = require('nemkit');
+
+const foundation = createFoundation({
+  env,      // .env normalizado del proyecto
+  logger,
+  plans,    // catálogo de planes del proyecto
+  counters: {
+    topics: (userId) => Topic.countDocuments({ userId, recordStatus: 'active' }),
+  },
+  metrics: {
+    globalSummary: async () => ({ notifications: await notificationsService.globalSummary() }),
+    companySummary: (userId) => notificationsService.summary(userId),
+  },
+});
+
+app.use('/api/v1/mi-api/foundation', foundation.router);
+```
+
+Devuelve `router`, `models`, `services`, `middlewares`, `seedAdmin()`,
+`syncIndexes()` y `constants`. Los modelos usan colecciones `foundation_users`,
+`foundation_tokens`, `foundation_employees` y `foundation_feedback`.
 
 ## Uso rápido
 

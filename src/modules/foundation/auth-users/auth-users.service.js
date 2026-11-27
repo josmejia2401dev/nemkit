@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { HttpError, hashPassword, comparePassword } = require('../internal');
 const { ACCOUNT_TYPE } = require('../users/users.constants');
-const { getEnv, getLogger, getJwtManager } = require('../context');
+const { getEnv, getLogger, getJwtManager, isEmailVerificationEnabled } = require('../context');
 const { usersService } = require('../users/users.service');
 const { tokensService } = require('../tokens/tokens.service');
 const {
@@ -21,7 +21,18 @@ const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 class AuthService {
 
-  async register(payload) {
+  async register(payload, deviceInfo = {}) {
+    if (!isEmailVerificationEnabled()) {
+      const user = await usersService.create(payload);
+      const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
+      return {
+        user: this.#publicUser(user),
+        company: await this.#company(user),
+        accessToken,
+        refreshToken,
+      };
+    }
+
     // Fallar antes de crear la cuenta si el proyecto no tiene transporte de correo.
     assertNotifier();
 
@@ -85,7 +96,7 @@ class AuthService {
       throw HttpError.unauthorized(`Invalid credentials. ${MAX_LOGIN_ATTEMPTS - attempts} attempts remaining`);
     }
 
-    if (user.emailVerified !== true) {
+    if (isEmailVerificationEnabled() && user.emailVerified !== true) {
       throw new HttpError(403, 'Email is not verified', {
         code: 'EMAIL_NOT_VERIFIED',
       });
@@ -113,7 +124,7 @@ class AuthService {
 
     const user = await usersService.getById(payload.id);
     if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
-    if (user.emailVerified !== true) {
+    if (isEmailVerificationEnabled() && user.emailVerified !== true) {
       throw new HttpError(403, 'Email is not verified', {
         code: 'EMAIL_NOT_VERIFIED',
       });
@@ -194,6 +205,12 @@ class AuthService {
    * Valida el OTP de activación. Devuelve tokens para dejar la sesión iniciada.
    */
   async verifyEmail(email, code, deviceInfo = {}) {
+    if (!isEmailVerificationEnabled()) {
+      throw new HttpError(400, 'Email verification is disabled', {
+        code: 'EMAIL_VERIFICATION_DISABLED',
+      });
+    }
+
     const user = await usersService.findByEmailWithVerification(email);
     if (!user) {
       throw new HttpError(400, 'Invalid verification code', { code: 'OTP_INVALID' });
@@ -239,6 +256,11 @@ class AuthService {
    * Reenvía el OTP con respuesta neutra para no revelar si el correo existe.
    */
   async resendVerification(email) {
+    if (!isEmailVerificationEnabled()) {
+      throw new HttpError(400, 'Email verification is disabled', {
+        code: 'EMAIL_VERIFICATION_DISABLED',
+      });
+    }
     assertNotifier();
 
     const neutral = { message: 'If the account needs verification, a code was sent' };

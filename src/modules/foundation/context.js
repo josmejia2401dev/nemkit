@@ -32,6 +32,7 @@ let jwtManager = null;
  * @param {Object<string, Function>} [options.metrics] — domain metrics for sys views
  * @param {string} [options.productName] — product name used in transactional emails
  * @param {{ sendEmail: Function }} [options.notifier] — email transport of the project
+ * @param {boolean} [options.emailVerification=false] — require OTP to activate company accounts
  * @returns {Object} configured context
  */
 function configureFoundation(options = {}) {
@@ -52,6 +53,7 @@ function configureFoundation(options = {}) {
     metrics: options.metrics ?? {},
     productName: options.productName ?? 'Nemkit',
     notifier: options.notifier ?? null,
+    emailVerification: options.emailVerification === true,
   };
 
   jwtManager = null;
@@ -78,6 +80,7 @@ function getCounters() { return getContext().counters; }
 function getMetrics() { return getContext().metrics; }
 function getProductName() { return getContext().productName; }
 function getNotifier() { return getContext().notifier; }
+function isEmailVerificationEnabled() { return getContext().emailVerification === true; }
 
 /**
  * Single JwtManager shared by auth services and the auth middleware.
@@ -113,5 +116,6 @@ module.exports = {
   getMetrics,
   getProductName,
   getNotifier,
+  isEmailVerificationEnabled,
   getJwtManager,
 };

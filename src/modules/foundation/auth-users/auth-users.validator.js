@@ -30,7 +30,7 @@ const resetPasswordSchema = createValidator({
 
 const verifyEmailSchema = createValidator({
   email: { type: 'email', required: true, trim: true, lowercase: true, maxLength: 254 },
-  code: { type: 'string', required: true, trim: true, minLength: 4, maxLength: 8, pattern: '^\d{4,8}$' },
+  code: { type: 'string', required: true, trim: true, minLength: 4, maxLength: 8, pattern: '^\\d{4,8}$' },
 });
 
 const resendVerificationSchema = createValidator({

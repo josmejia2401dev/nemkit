@@ -3,6 +3,7 @@
 const { MemoryCache, EVICTION_POLICIES } = require('./memory-cache');
 const { FileStore } = require('./stores/file-store');
 const { ExclusiveCache, CACHE_MODES } = require('./exclusive-cache');
+const { RedisCache, createRedisCache, REDIS_CACHE_STATES } = require('./redis-cache');
 
 // --- Factorías (Factory Functions) ---
 
@@ -28,18 +29,29 @@ const createFileCache = (options = {}) => new FileStore(options);
  */
 const createExclusiveCache = (options = {}) => new ExclusiveCache(options);
 
+/**
+ * Crea un cliente Redis resiliente para cache de lectura (get/set NX/del).
+ * @param {Object} options
+ * @returns {RedisCache}
+ */
+const createResilientRedisCache = (options = {}) => createRedisCache(options);
+
 module.exports = {
   // Clases principales
   MemoryCache,
   FileStore,
   ExclusiveCache,
+  RedisCache,
 
   // Factorías de creación rápida
   createMemoryCache,
   createFileCache,
   createExclusiveCache,
+  createRedisCache,
+  createResilientRedisCache,
 
   // Constantes de configuración
   EVICTION_POLICIES,
   CACHE_MODES,
+  REDIS_CACHE_STATES,
 };

@@ -74,7 +74,17 @@ function createFoundation(options = {}) {
     }
   };
 
-  return { router, models, services, middlewares, seedAdmin, syncIndexes, constants };
+  return {
+    router,
+    models,
+    services,
+    middlewares,
+    seedAdmin,
+    syncIndexes,
+    constants,
+    paginationOptions,
+    escapeRegex,
+  };
 }
 
 module.exports = {

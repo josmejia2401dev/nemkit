@@ -30,6 +30,8 @@ let jwtManager = null;
  * @param {Object} [options.plans] — plan catalog override
  * @param {Object<string, Function>} [options.counters] — total counters for limits
  * @param {Object<string, Function>} [options.metrics] — domain metrics for sys views
+ * @param {string} [options.productName] — product name used in transactional emails
+ * @param {{ sendEmail: Function }} [options.notifier] — email transport of the project
  * @returns {Object} configured context
  */
 function configureFoundation(options = {}) {
@@ -48,6 +50,8 @@ function configureFoundation(options = {}) {
     plans: options.plans ?? null,
     counters: options.counters ?? {},
     metrics: options.metrics ?? {},
+    productName: options.productName ?? 'Nemkit',
+    notifier: options.notifier ?? null,
   };
 
   jwtManager = null;
@@ -72,6 +76,8 @@ function getBusinessTypes() { return getContext().businessTypes; }
 function getPlans() { return getContext().plans; }
 function getCounters() { return getContext().counters; }
 function getMetrics() { return getContext().metrics; }
+function getProductName() { return getContext().productName; }
+function getNotifier() { return getContext().notifier; }
 
 /**
  * Single JwtManager shared by auth services and the auth middleware.
@@ -105,5 +111,7 @@ module.exports = {
   getPlans,
   getCounters,
   getMetrics,
+  getProductName,
+  getNotifier,
   getJwtManager,
 };

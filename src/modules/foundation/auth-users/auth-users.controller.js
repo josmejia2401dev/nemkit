@@ -8,6 +8,8 @@ const {
   refreshSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
+  verifyEmailSchema,
+  resendVerificationSchema,
 } = require('./auth-users.validator');
 
 function check(schema, req, res) {
@@ -54,6 +56,28 @@ class AuthController {
       const audience = req.headers['x-audience'] ?? 'web';
       const result = await this.service.logout(req.user.id, req.user.jti, audience);
       return success(res, result, 'Logged out');
+    } catch (err) { next(err); }
+  }
+
+  async verifyEmail(req, res, next) {
+    try {
+      const payload = check(verifyEmailSchema, req, res);
+      if (!payload) return;
+      const result = await this.service.verifyEmail(
+        payload.email,
+        payload.code,
+        this.#device(req),
+      );
+      return success(res, result, 'Email verified');
+    } catch (err) { next(err); }
+  }
+
+  async resendVerification(req, res, next) {
+    try {
+      const payload = check(resendVerificationSchema, req, res);
+      if (!payload) return;
+      const result = await this.service.resendVerification(payload.email);
+      return success(res, result, 'Request processed');
     } catch (err) { next(err); }
   }
 

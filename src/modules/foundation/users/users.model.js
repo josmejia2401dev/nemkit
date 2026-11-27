@@ -8,6 +8,7 @@ const { DEFAULT_PLAN } = require('../limits/limits.constants');
 const UserSchema = applyPlatformSchema({
   fullName:     { type: String, required: true, trim: true, maxlength: 100 },
   email:        { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
+  emailVerified: { type: Boolean, default: false, index: true },
   passwordHash: { type: String, required: true, select: false },
   roles:        [{ type: String, enum: getRoles(), default: 'USER' }],
   accountType:  { type: String, enum: ACCOUNT_TYPES, default: null, index: true },
@@ -40,6 +41,14 @@ const UserSchema = applyPlatformSchema({
     mustChangePassword: { type: Boolean, default: false },
     passwordResetToken: { type: String, default: null, select: false },
     passwordResetExpires: { type: Date, default: null, select: false },
+  },
+  // Código de un solo uso para activar la cuenta. El hash nunca se expone.
+  emailVerification: {
+    codeHash:  { type: String, default: null, select: false },
+    expiresAt: { type: Date, default: null },
+    attempts:  { type: Number, default: 0 },
+    lastSentAt: { type: Date, default: null },
+    verifiedAt: { type: Date, default: null },
   },
 });
 

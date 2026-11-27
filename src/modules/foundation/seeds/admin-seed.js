@@ -65,6 +65,7 @@ async function seedAdminUser() {
       passwordHash,
       roles: ['SUPERADMIN'],
       accountType: ACCOUNT_TYPE.SUPERADMIN,
+      emailVerified: true,
       security: { mustChangePassword: true },
       recordStatus: 'active',
       createdBy: null,
@@ -88,6 +89,7 @@ async function seedAdminUser() {
     await User.updateOne({ _id: existing._id }, {
       roles,
       accountType,
+      emailVerified: true,
       updatedBy: existing._id,
     });
     logger.info(`Promoted ${email} to SUPERADMIN.`);

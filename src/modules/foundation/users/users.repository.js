@@ -13,6 +13,59 @@ class UsersRepository extends MongoRepository {
     return this.normalizeOutput(doc);
   }
 
+  async findByEmailWithVerification(email) {
+    const doc = await this.model
+      .findOne({ email, ...this._baseFilter() })
+      .select('+emailVerification.codeHash');
+    return this.normalizeOutput(doc);
+  }
+
+  async setEmailVerification(id, data) {
+    const doc = await this.model.findOneAndUpdate(
+      { _id: id, ...this._baseFilter() },
+      { $set: data },
+      { returnDocument: 'after' },
+    );
+    return this.normalizeOutput(doc);
+  }
+
+  async clearEmailVerification(id) {
+    return this.model.updateOne(
+      { _id: id },
+      {
+        $set: {
+          'emailVerification.codeHash': null,
+          'emailVerification.expiresAt': null,
+          'emailVerification.attempts': 0,
+          'emailVerification.lastSentAt': null,
+        },
+      },
+    );
+  }
+
+  async markEmailVerified(id) {
+    return this.model.updateOne(
+      { _id: id },
+      {
+        $set: {
+          emailVerified: true,
+          'emailVerification.codeHash': null,
+          'emailVerification.expiresAt': null,
+          'emailVerification.attempts': 0,
+          'emailVerification.lastSentAt': null,
+          'emailVerification.verifiedAt': new Date(),
+        },
+      },
+    );
+  }
+
+  async incrementVerificationAttempts(id) {
+    return this.model.updateOne(
+      { _id: id },
+      { $inc: { 'emailVerification.attempts': 1 } },
+    );
+  }
+
   async findByIdWithPassword(id) {
     const doc = await this.model.findOne({ _id: id, ...this._baseFilter() }).select('+passwordHash');
     return this.normalizeOutput(doc);

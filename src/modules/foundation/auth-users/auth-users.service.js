@@ -6,6 +6,14 @@ const { ACCOUNT_TYPE } = require('../users/users.constants');
 const { getEnv, getLogger, getJwtManager } = require('../context');
 const { usersService } = require('../users/users.service');
 const { tokensService } = require('../tokens/tokens.service');
+const {
+  assertNotifier,
+  createOtp,
+  getOtpConfig,
+  hashCode,
+  safeEqual,
+  sendVerificationEmail,
+} = require('../auth-otp/otp.service');
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
@@ -13,10 +21,42 @@ const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 class AuthService {
 
-  async register(payload, deviceInfo = {}) {
+  async register(payload) {
+    // Fallar antes de crear la cuenta si el proyecto no tiene transporte de correo.
+    assertNotifier();
+
     const user = await usersService.create(payload);
-    const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
-    return { user: this.#publicUser(user), company: await this.#company(user), accessToken, refreshToken };
+    const otp = createOtp();
+    await usersService.setEmailVerification(user.id, {
+      'emailVerification.codeHash': otp.codeHash,
+      'emailVerification.expiresAt': otp.expiresAt,
+      'emailVerification.attempts': 0,
+      'emailVerification.lastSentAt': new Date(),
+    });
+
+    let verificationEmailSent = true;
+    try {
+      await sendVerificationEmail({
+        email: user.email,
+        fullName: user.fullName,
+        code: otp.code,
+        expiresAt: otp.expiresAt,
+      });
+    } catch (error) {
+      verificationEmailSent = false;
+      getLogger().warn('Verification email could not be sent', {
+        userId: user.id,
+        code: error?.code,
+        error: error?.message,
+      });
+    }
+
+    return {
+      user: this.#publicUser(user),
+      company: await this.#company(user),
+      requiresVerification: true,
+      verificationEmailSent,
+    };
   }
 
   async login(email, password, deviceInfo = {}) {
@@ -45,6 +85,12 @@ class AuthService {
       throw HttpError.unauthorized(`Invalid credentials. ${MAX_LOGIN_ATTEMPTS - attempts} attempts remaining`);
     }
 
+    if (user.emailVerified !== true) {
+      throw new HttpError(403, 'Email is not verified', {
+        code: 'EMAIL_NOT_VERIFIED',
+      });
+    }
+
     await usersService.updateLoginSecurity(user.id, { 'security.loginAttempts': 0, 'security.lockedUntil': null, 'security.lastLoginAt': new Date() });
     const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
     return {
@@ -67,6 +113,11 @@ class AuthService {
 
     const user = await usersService.getById(payload.id);
     if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
+    if (user.emailVerified !== true) {
+      throw new HttpError(403, 'Email is not verified', {
+        code: 'EMAIL_NOT_VERIFIED',
+      });
+    }
 
     const audience = deviceInfo.audience ?? 'web';
     const result = await tokensService.rotateSession(oldId, payload.id, audience, deviceInfo);
@@ -137,6 +188,86 @@ class AuthService {
     await tokensService.revokeAllSessions(user.id);
 
     return { message: 'Password reset successful' };
+  }
+
+  /**
+   * Valida el OTP de activación. Devuelve tokens para dejar la sesión iniciada.
+   */
+  async verifyEmail(email, code, deviceInfo = {}) {
+    const user = await usersService.findByEmailWithVerification(email);
+    if (!user) {
+      throw new HttpError(400, 'Invalid verification code', { code: 'OTP_INVALID' });
+    }
+    if (user.emailVerified === true) {
+      throw new HttpError(409, 'Email already verified', { code: 'EMAIL_ALREADY_VERIFIED' });
+    }
+
+    const verification = user.emailVerification ?? {};
+    if (!verification.codeHash || !verification.expiresAt) {
+      throw new HttpError(400, 'Invalid verification code', { code: 'OTP_INVALID' });
+    }
+    if (new Date(verification.expiresAt).getTime() < Date.now()) {
+      throw new HttpError(400, 'Verification code expired', { code: 'OTP_EXPIRED' });
+    }
+
+    const config = getOtpConfig();
+    if ((verification.attempts ?? 0) >= config.maxAttempts) {
+      throw new HttpError(429, 'Too many verification attempts', { code: 'OTP_ATTEMPTS_EXCEEDED' });
+    }
+
+    const expected = hashCode(String(code));
+    if (!safeEqual(expected, verification.codeHash)) {
+      await usersService.incrementVerificationAttempts(user.id);
+      throw new HttpError(400, 'Invalid verification code', { code: 'OTP_INVALID' });
+    }
+
+    await usersService.markEmailVerified(user.id);
+    const { accessToken, refreshToken } = await this.#createTokens(
+      { ...user, emailVerified: true },
+      deviceInfo,
+    );
+
+    return {
+      user: this.#publicUser(user),
+      company: await this.#company(user),
+      accessToken,
+      refreshToken,
+    };
+  }
+
+  /**
+   * Reenvía el OTP con respuesta neutra para no revelar si el correo existe.
+   */
+  async resendVerification(email) {
+    assertNotifier();
+
+    const neutral = { message: 'If the account needs verification, a code was sent' };
+    const user = await usersService.findByEmailWithVerification(email);
+    if (!user || user.emailVerified === true) return neutral;
+
+    const config = getOtpConfig();
+    const lastSentAt = user.emailVerification?.lastSentAt;
+    if (lastSentAt && Date.now() - new Date(lastSentAt).getTime() < config.resendCooldownMs) {
+      throw new HttpError(429, 'Please wait before requesting another code', {
+        code: 'OTP_RESEND_TOO_SOON',
+      });
+    }
+
+    const otp = createOtp();
+    await usersService.setEmailVerification(user.id, {
+      'emailVerification.codeHash': otp.codeHash,
+      'emailVerification.expiresAt': otp.expiresAt,
+      'emailVerification.attempts': 0,
+      'emailVerification.lastSentAt': new Date(),
+    });
+    await sendVerificationEmail({
+      email: user.email,
+      fullName: user.fullName,
+      code: otp.code,
+      expiresAt: otp.expiresAt,
+    });
+
+    return neutral;
   }
 
   async #createTokens(user, deviceInfo) {

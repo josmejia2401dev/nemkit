@@ -77,6 +77,7 @@ class UsersService extends BaseService {
         accountType: ACCOUNT_TYPE.EMPLOYEE,
         userId: payload.userId,
         employeeId: payload.employeeId,
+        emailVerified: true,
         security: { mustChangePassword: false },
       }, actorId, session);
     } catch (error) {
@@ -126,9 +127,14 @@ class UsersService extends BaseService {
   }
 
   findByEmail(email) { return this.repository.findByEmail(email); }
+  findByEmailWithVerification(email) { return this.repository.findByEmailWithVerification(email); }
   findByIdWithPassword(id) { return this.repository.findByIdWithPassword(id); }
   findByResetToken(token) { return this.repository.findByResetToken(token); }
   updateLoginSecurity(id, data) { return this.repository.updateLoginSecurity(id, data); }
+  setEmailVerification(id, data) { return this.repository.setEmailVerification(id, data); }
+  clearEmailVerification(id) { return this.repository.clearEmailVerification(id); }
+  markEmailVerified(id) { return this.repository.markEmailVerified(id); }
+  incrementVerificationAttempts(id) { return this.repository.incrementVerificationAttempts(id); }
 
   // ── Operaciones de plataforma (super admin, globales) ──────────────────
   listGlobal(options) { return this.repository.listGlobal(options); }

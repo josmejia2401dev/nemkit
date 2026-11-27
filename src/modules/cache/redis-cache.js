@@ -150,7 +150,11 @@ class RedisCache {
       return false;
     }
     const result = await this.#command((client) => client.del(this.#key(key)));
-    if (typeof result === 'number') this.#stats.deletes += result;
+    if (typeof result !== 'number') {
+      this.#queueDelete(key);
+      return false;
+    }
+    this.#stats.deletes += result;
     return result > 0;
   }
 
@@ -163,8 +167,12 @@ class RedisCache {
       return 0;
     }
     const result = await this.#command((client) => client.del(list.map((key) => this.#key(key))));
-    if (typeof result === 'number') this.#stats.deletes += result;
-    return result ?? 0;
+    if (typeof result !== 'number') {
+      list.forEach((key) => this.#queueDelete(key));
+      return 0;
+    }
+    this.#stats.deletes += result;
+    return result;
   }
 
   /**

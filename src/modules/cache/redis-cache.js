@@ -48,6 +48,7 @@ class RedisCache {
   #failures = 0;
   #openUntil = 0;
   #probeTimer = null;
+  #pendingDeletes = new Set();
   #closed = false;
   #stats = {
     hits: 0,
@@ -143,6 +144,11 @@ class RedisCache {
   }
 
   async del(key) {
+    if (!this.#canUse()) {
+      this.#queueDelete(key);
+      this.#stats.fallbacks += 1;
+      return false;
+    }
     const result = await this.#command((client) => client.del(this.#key(key)));
     if (typeof result === 'number') this.#stats.deletes += result;
     return result > 0;
@@ -151,6 +157,11 @@ class RedisCache {
   async delMany(keys = []) {
     const list = keys.filter(Boolean);
     if (list.length === 0) return 0;
+    if (!this.#canUse()) {
+      list.forEach((key) => this.#queueDelete(key));
+      this.#stats.fallbacks += list.length;
+      return 0;
+    }
     const result = await this.#command((client) => client.del(list.map((key) => this.#key(key))));
     if (typeof result === 'number') this.#stats.deletes += result;
     return result ?? 0;
@@ -288,6 +299,7 @@ class RedisCache {
     this.#openUntil = 0;
     this.#state = STATES.ONLINE;
     this.#clearProbe();
+    this.#flushPendingDeletes();
   }
 
   #scheduleProbe() {
@@ -320,6 +332,33 @@ class RedisCache {
       this.#openUntil = Date.now() + this.#options.circuitOpenMs;
       this.#scheduleProbe();
       this.#log('debug', 'Redis probe failed', { error: error.message });
+    }
+  }
+
+
+  #queueDelete(key) {
+    const value = String(key ?? '');
+    if (!value) return;
+    if (this.#pendingDeletes.size >= 1000) {
+      const oldest = this.#pendingDeletes.values().next().value;
+      this.#pendingDeletes.delete(oldest);
+    }
+    this.#pendingDeletes.add(value);
+  }
+
+  async #flushPendingDeletes() {
+    if (!this.#client?.isReady || this.#pendingDeletes.size === 0) return;
+    const keys = [...this.#pendingDeletes];
+    this.#pendingDeletes.clear();
+    try {
+      await withTimeout(
+        this.#client.del(keys.map((key) => this.#key(key))),
+        this.#options.commandTimeoutMs,
+        'Redis pending delete timed out',
+      );
+      this.#stats.deletes += keys.length;
+    } catch {
+      keys.forEach((key) => this.#queueDelete(key));
     }
   }
 

@@ -1,12 +1,15 @@
 'use strict';
 
 const { getSecurityConfig } = require('./security.config');
-const { normalizeIp } = require('./security.utils');
+const { normalizeIp, isPublicIp } = require('./security.utils');
 
-/** Primer valor de X-Forwarded-For. */
-function firstForwardedFor(header) {
-  if (typeof header !== 'string') return null;
-  return header.split(',')[0]?.trim() || null;
+/** Divide `X-Forwarded-For` en saltos, sin entradas vacías. */
+function forwardedChain(header) {
+  if (typeof header !== 'string') return [];
+  return header
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
 }
 
 /**
@@ -14,22 +17,28 @@ function firstForwardedFor(header) {
  *
  * Solo confía en cabeceras de proxy cuando el proyecto lo declara explícitamente
  * (`SECURITY_TRUST_EDGE_HEADERS` para Cloudflare o `SECURITY_TRUST_PROXY` para
- * Render/otros proxies). Sin esa configuración usa la IP de Express, que nunca
- * puede ser falseada por el cliente.
+ * Tailscale/Render). Sin esa configuración usa la IP de Express, que nunca puede
+ * ser falseada por el cliente.
+ *
+ * En una cadena de proxies el cliente solo controla el extremo izquierdo, así
+ * que se recorre de derecha a izquierda y se toma el primer salto público: los
+ * saltos privados son infraestructura (Docker, loopback) y los públicos que
+ * aparezcan a la izquierda pudieron ser inyectados por el cliente.
  */
 function resolveClientIp(req) {
   const config = getSecurityConfig();
 
   if (config.trustEdgeHeaders) {
     const cfIp = normalizeIp(req.headers['cf-connecting-ip']);
-    if (cfIp) return cfIp;
+    if (isPublicIp(cfIp)) return cfIp;
   }
 
   if (config.trustProxy) {
-    const realIp = normalizeIp(req.headers['x-real-ip']);
-    if (realIp) return realIp;
-    const forwarded = normalizeIp(firstForwardedFor(req.headers['x-forwarded-for']));
-    if (forwarded) return forwarded;
+    const chain = forwardedChain(req.headers['x-forwarded-for']);
+    for (let index = chain.length - 1; index >= 0; index -= 1) {
+      const ip = normalizeIp(chain[index]);
+      if (isPublicIp(ip)) return ip;
+    }
   }
 
   return normalizeIp(req.ip) ?? normalizeIp(req.socket?.remoteAddress);
@@ -48,4 +57,4 @@ function resolveCountryFromHeaders(req) {
   return /^[A-Z]{2}$/.test(country) ? country : null;
 }
 
-module.exports = { resolveClientIp, resolveCountryFromHeaders };
+module.exports = { resolveClientIp, resolveCountryFromHeaders, forwardedChain };

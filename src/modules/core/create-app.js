@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { createRateLimiter } = require('../security/rate-limiter');
+const { isTrustedProxy } = require('../security/ip');
 
 /**
  * @module core/createApp
@@ -35,6 +36,8 @@ const DEFAULT_OPTIONS = {
  * @param {string} [options.appName='app'] — shown in the root endpoint
  * @param {string} [options.appVersion] — shown in the root endpoint
  * @param {string} [options.environment] — shown in the root endpoint (defaults to NODE_ENV)
+ * @param {boolean} [options.trustProxy=false] — confía en `X-Forwarded-For` de
+ *   saltos privados (Docker/Tailscale/Render) para que `req.ip` sea el cliente
  * @returns {import('express').Application}
  */
 const createApp = (options = {}) => {
@@ -42,6 +45,14 @@ const createApp = (options = {}) => {
   const skipSet = new Set(opts.skipPaths);
 
   const app = express();
+
+  // Un solo salto de confianza: los proxies de infraestructura (loopback, red
+  // privada de Docker) son de confianza; el primer salto público desde la
+  // derecha es el cliente real. Así `req.ip`, el rate limit y los logs ven la
+  // misma IP que el motor de seguridad.
+  if (opts.trustProxy) {
+    app.set('trust proxy', isTrustedProxy);
+  }
 
   // Informational root endpoint (health/liveness + build info).
   // Mounted early so it is not affected by rate limiting or auth downstream.

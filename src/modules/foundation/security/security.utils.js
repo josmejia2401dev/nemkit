@@ -2,6 +2,7 @@
 
 const net = require('net');
 const { DISPOSABLE_EMAIL_DOMAINS } = require('./disposable-domains');
+const { isPublicIp } = require('../../security/ip');
 
 const DISPOSABLE_SET = new Set(DISPOSABLE_EMAIL_DOMAINS);
 
@@ -197,6 +198,7 @@ module.exports = {
   isDisposableDomain,
   isDisposableEmail,
   normalizeIp,
+  isPublicIp,
   normalizeIpBlock,
   ipMatchesCidr,
   subnetKey,

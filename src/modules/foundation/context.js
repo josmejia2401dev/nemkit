@@ -33,6 +33,7 @@ let jwtManager = null;
  * @param {string} [options.productName] — product name used in transactional emails
  * @param {{ sendEmail: Function }} [options.notifier] — email transport of the project
  * @param {boolean} [options.emailVerification=false] — require OTP to activate company accounts
+ * @param {{ resolveCountry: Function }} [options.geolocation] — optional IP → country resolver
  * @returns {Object} configured context
  */
 function configureFoundation(options = {}) {
@@ -54,6 +55,7 @@ function configureFoundation(options = {}) {
     productName: options.productName ?? 'Nemkit',
     notifier: options.notifier ?? null,
     emailVerification: options.emailVerification === true,
+    geolocation: options.geolocation ?? null,
   };
 
   jwtManager = null;
@@ -80,6 +82,7 @@ function getCounters() { return getContext().counters; }
 function getMetrics() { return getContext().metrics; }
 function getProductName() { return getContext().productName; }
 function getNotifier() { return getContext().notifier; }
+function getGeolocation() { return getContext().geolocation; }
 function isEmailVerificationEnabled() { return getContext().emailVerification === true; }
 
 /**
@@ -116,6 +119,7 @@ module.exports = {
   getMetrics,
   getProductName,
   getNotifier,
+  getGeolocation,
   isEmailVerificationEnabled,
   getJwtManager,
 };

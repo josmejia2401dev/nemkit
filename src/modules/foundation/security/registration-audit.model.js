@@ -1,0 +1,48 @@
+'use strict';
+
+const { mongoose, applyPlatformSchema } = require('../internal');
+const {
+  REGISTRATION_DECISIONS,
+  REGISTRATION_DECISION,
+  REGISTRATION_REASONS,
+} = require('./security.constants');
+
+/**
+ * Auditoría inmutable de cada intento de registro.
+ * No guarda tokens de Turnstile ni contraseñas.
+ */
+const RegistrationAuditSchema = applyPlatformSchema({
+  email: { type: String, trim: true, lowercase: true, default: '', maxlength: 254, index: true },
+  emailDomain: { type: String, trim: true, lowercase: true, default: '', maxlength: 253, index: true },
+  ip: { type: String, trim: true, default: null, maxlength: 64, index: true },
+  subnet: { type: String, trim: true, default: null, maxlength: 80 },
+  country: { type: String, trim: true, uppercase: true, default: null, maxlength: 2, index: true },
+  countrySource: { type: String, trim: true, default: null, maxlength: 32 },
+  userAgent: { type: String, trim: true, default: null, maxlength: 512 },
+  requestPath: { type: String, trim: true, default: null, maxlength: 128 },
+  requestId: { type: String, trim: true, default: null, maxlength: 128 },
+  captchaRequired: { type: Boolean, default: false },
+  captchaSuccess: { type: Boolean, default: false },
+  captchaError: { type: String, trim: true, default: null, maxlength: 64 },
+  decision: {
+    type: String,
+    enum: REGISTRATION_DECISIONS,
+    required: true,
+    default: REGISTRATION_DECISION.REJECTED,
+    index: true,
+  },
+  reasonCode: { type: String, enum: REGISTRATION_REASONS, required: true, index: true },
+  reasonDetail: { type: String, trim: true, default: '', maxlength: 500 },
+  userId: { type: Number, default: null, index: true },
+});
+
+RegistrationAuditSchema.index({ createdAt: -1 });
+RegistrationAuditSchema.index({ email: 1, createdAt: -1 });
+RegistrationAuditSchema.index({ ip: 1, createdAt: -1 });
+RegistrationAuditSchema.index({ decision: 1, createdAt: -1 });
+
+module.exports = mongoose.model(
+  'foundation_security_registrations',
+  RegistrationAuditSchema,
+  'foundation_security_registrations',
+);

@@ -1,6 +1,7 @@
 'use strict';
 
 const { success } = require('../internal');
+const { resolveClientIp, resolveCountryFromHeaders } = require('../security/request-context');
 const { authService } = require('./auth-users.service');
 const {
   registerSchema,
@@ -102,7 +103,9 @@ class AuthController {
 
   #device(req) {
     return {
-      ip: typeof req.ip === 'string' ? req.ip.slice(0, 45) : null,
+      ip: resolveClientIp(req),
+      country: resolveCountryFromHeaders(req),
+      requestId: req.requestId ?? null,
       userAgent: typeof req.headers['user-agent'] === 'string'
         ? req.headers['user-agent'].slice(0, 512)
         : null,

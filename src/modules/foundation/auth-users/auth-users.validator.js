@@ -8,6 +8,9 @@ const registerSchema = createValidator({
   businessType: { type: 'string', enum: ['retail', 'restaurant'] },
   email: { type: 'email', required: true, trim: true, lowercase: true, maxLength: 254 },
   password: { type: 'string', required: true, minLength: 6, maxLength: 128 },
+  // Token de Cloudflare Turnstile. Se valida en el motor de seguridad del
+  // foundation; aquí solo se transporta sin persistirse.
+  turnstileToken: { type: 'string', trim: true, maxLength: 2048 },
 });
 
 const loginSchema = createValidator({

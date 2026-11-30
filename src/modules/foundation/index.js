@@ -39,6 +39,9 @@ function createFoundation(options = {}) {
     Token: require('./tokens/tokens.model'),
     Employee: require('./employees/employees.model'),
     Feedback: require('./feedback/feedback.model'),
+    BlockedEmail: require('./security/blocked-email.model'),
+    BlockedIp: require('./security/blocked-ip.model'),
+    RegistrationAudit: require('./security/registration-audit.model'),
   };
 
   const services = {
@@ -55,6 +58,10 @@ function createFoundation(options = {}) {
     sysCompanies: require('./sys-companies/sys-companies.service').platformCompaniesService,
     sysUsers: require('./sys-users/sys-users.service').platformUsersService,
     sysEmployees: require('./sys-employees/sys-employees.service').platformEmployeesService,
+    blockedEmails: require('./security/blocked-email.service').blockedEmailService,
+    blockedIps: require('./security/blocked-ip.service').blockedIpService,
+    registrationAudit: require('./security/registration-audit.service').registrationAuditService,
+    registrationSecurity: require('./security/registration-security.service').registrationSecurity,
   };
 
   const middlewares = {

@@ -14,6 +14,7 @@ const {
   safeEqual,
   sendVerificationEmail,
 } = require('../auth-otp/otp.service');
+const { registrationSecurity } = require('../security/registration-security.service');
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
@@ -22,52 +23,70 @@ const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 class AuthService {
 
   async register(payload, deviceInfo = {}) {
-    if (!isEmailVerificationEnabled()) {
+    // Barreras transversales: IP, rate limit, país, listas negras y Turnstile.
+    // Se ejecutan antes de crear la cuenta; todo rechazo queda auditado.
+    const attempt = await registrationSecurity.assertAllowed({
+      email: payload.email,
+      ip: deviceInfo.ip,
+      edgeCountry: deviceInfo.country,
+      userAgent: deviceInfo.userAgent,
+      turnstileToken: payload.turnstileToken,
+      requestPath: '/foundation/auth/users/register',
+    });
+
+    try {
+      if (!isEmailVerificationEnabled()) {
+        const user = await usersService.create(payload);
+        const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
+        await registrationSecurity.recordAllowed(attempt, user.id);
+        return {
+          user: this.#publicUser(user),
+          company: await this.#company(user),
+          accessToken,
+          refreshToken,
+        };
+      }
+
+      // Fallar antes de crear la cuenta si el proyecto no tiene transporte de correo.
+      assertNotifier();
+
       const user = await usersService.create(payload);
-      const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
+      const otp = createOtp();
+      await usersService.setEmailVerification(user.id, {
+        'emailVerification.codeHash': otp.codeHash,
+        'emailVerification.expiresAt': otp.expiresAt,
+        'emailVerification.attempts': 0,
+        'emailVerification.lastSentAt': new Date(),
+      });
+
+      let verificationEmailSent = true;
+      try {
+        await sendVerificationEmail({
+          email: user.email,
+          fullName: user.fullName,
+          code: otp.code,
+          expiresAt: otp.expiresAt,
+        });
+      } catch (error) {
+        verificationEmailSent = false;
+        getLogger().warn('Verification email could not be sent', {
+          userId: user.id,
+          code: error?.code,
+          error: error?.message,
+        });
+      }
+
+      await registrationSecurity.recordAllowed(attempt, user.id);
       return {
         user: this.#publicUser(user),
         company: await this.#company(user),
-        accessToken,
-        refreshToken,
+        requiresVerification: true,
+        verificationEmailSent,
       };
-    }
-
-    // Fallar antes de crear la cuenta si el proyecto no tiene transporte de correo.
-    assertNotifier();
-
-    const user = await usersService.create(payload);
-    const otp = createOtp();
-    await usersService.setEmailVerification(user.id, {
-      'emailVerification.codeHash': otp.codeHash,
-      'emailVerification.expiresAt': otp.expiresAt,
-      'emailVerification.attempts': 0,
-      'emailVerification.lastSentAt': new Date(),
-    });
-
-    let verificationEmailSent = true;
-    try {
-      await sendVerificationEmail({
-        email: user.email,
-        fullName: user.fullName,
-        code: otp.code,
-        expiresAt: otp.expiresAt,
-      });
     } catch (error) {
-      verificationEmailSent = false;
-      getLogger().warn('Verification email could not be sent', {
-        userId: user.id,
-        code: error?.code,
-        error: error?.message,
-      });
+      await registrationSecurity.recordFailedCreation(attempt, error);
+      throw error;
     }
-
-    return {
-      user: this.#publicUser(user),
-      company: await this.#company(user),
-      requiresVerification: true,
-      verificationEmailSent,
-    };
   }
 
   async login(email, password, deviceInfo = {}) {

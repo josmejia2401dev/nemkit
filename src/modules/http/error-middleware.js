@@ -62,6 +62,11 @@ const createErrorMiddleware = (options = {}) => {
       try { onError(err, req, statusCode); } catch { /* onError must never break */ }
     }
 
+    // Rate limits del foundation exponen cuántos segundos esperar.
+    if (statusCode === 429 && Number.isFinite(err.retryAfterSeconds)) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil(err.retryAfterSeconds))));
+    }
+
     // Response
     const body = {
       success: false,

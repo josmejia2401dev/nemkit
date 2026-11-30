@@ -1,0 +1,136 @@
+'use strict';
+
+const { BaseService, HttpError, RECORD_STATUS } = require('../internal');
+const { BlockedIpRepository } = require('./blocked-ip.repository');
+const {
+  IP_BLOCK_KINDS,
+  BLOCK_STATUS,
+  BLOCK_STATUSES,
+} = require('./security.constants');
+const { normalizeIpBlock, ipMatchesCidr } = require('./security.utils');
+
+class BlockedIpService extends BaseService {
+  constructor() {
+    super(new BlockedIpRepository());
+    this.notFoundMessage = 'Blocked IP not found';
+  }
+
+  async list(query = {}) {
+    const page = Math.max(1, parseInt(query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || 20));
+    const filter = {};
+    if (query.kind !== undefined) {
+      if (!IP_BLOCK_KINDS.includes(query.kind)) {
+        throw HttpError.badRequest(`kind must be one of: ${IP_BLOCK_KINDS.join(', ')}`);
+      }
+      filter.kind = query.kind;
+    }
+    if (query.status !== undefined) {
+      if (!BLOCK_STATUSES.includes(query.status)) {
+        throw HttpError.badRequest(`status must be one of: ${BLOCK_STATUSES.join(', ')}`);
+      }
+      filter.status = query.status;
+    }
+    if (query.country !== undefined) {
+      filter.country = String(query.country).toUpperCase().slice(0, 2);
+    }
+    if (query.expired === 'true') {
+      filter.expiresAt = { $lte: new Date() };
+    } else if (query.expired === 'false') {
+      filter.$or = [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }];
+    }
+    const search = typeof query.search === 'string' && query.search.trim()
+      ? { value: query.search.trim(), fields: ['value', 'notes'] }
+      : null;
+
+    return this.filterAndPaginate(filter, { page, limit, sort: { createdAt: -1 }, search });
+  }
+
+  async createEntry(data, userId) {
+    const prepared = this.#prepare(data);
+    const existing = await this.repository.findOne({
+      value: prepared.value,
+      recordStatus: RECORD_STATUS.ACTIVE,
+      status: BLOCK_STATUS.ACTIVE,
+    });
+    if (existing) throw HttpError.conflict('This value is already blocked');
+    return this.create({
+      ...prepared,
+      reason: data.reason,
+      country: data.country ? String(data.country).toUpperCase().slice(0, 2) : null,
+      notes: String(data.notes ?? '').slice(0, 500),
+      expiresAt: this.#parseExpiration(data.expiresAt),
+    }, userId);
+  }
+
+  async updateEntry(id, data, userId) {
+    const current = await this.#getOrFail(id);
+    const update = {};
+    if (data.value !== undefined || data.kind !== undefined) {
+      const prepared = this.#prepare({
+        kind: data.kind ?? current.kind,
+        value: data.value ?? current.value,
+      });
+      update.kind = prepared.kind;
+      update.value = prepared.value;
+    }
+    if (data.status !== undefined) {
+      if (!BLOCK_STATUSES.includes(data.status)) {
+        throw HttpError.badRequest(`status must be one of: ${BLOCK_STATUSES.join(', ')}`);
+      }
+      update.status = data.status;
+    }
+    if (data.reason !== undefined) update.reason = data.reason;
+    if (data.country !== undefined) {
+      update.country = data.country ? String(data.country).toUpperCase().slice(0, 2) : null;
+    }
+    if (data.notes !== undefined) update.notes = String(data.notes ?? '').slice(0, 500);
+    if (data.expiresAt !== undefined) update.expiresAt = this.#parseExpiration(data.expiresAt);
+    if (!Object.keys(update).length) return current;
+    return this.updateById(id, update, userId);
+  }
+
+  async removeEntry(id, userId) {
+    return this.softDelete(id, userId);
+  }
+
+  /** Devuelve el bloqueo que aplica a la IP, si existe. */
+  async findBlocking(ip) {
+    const entries = await this.repository.findActiveVigent();
+    return entries.find((entry) => (
+      entry.kind === 'cidr' ? ipMatchesCidr(ip, entry.value) : entry.value === ip
+    )) ?? null;
+  }
+
+  countActive() {
+    return this.repository.countActive();
+  }
+
+  countAll() {
+    return this.repository.countDocuments({});
+  }
+
+  async #getOrFail(id) {
+    const entry = await this.findById(id);
+    if (!entry) throw HttpError.notFound(this.notFoundMessage);
+    return entry;
+  }
+
+  #prepare(data) {
+    if (!IP_BLOCK_KINDS.includes(data.kind)) {
+      throw HttpError.badRequest(`kind must be one of: ${IP_BLOCK_KINDS.join(', ')}`);
+    }
+    const result = normalizeIpBlock(data.value, data.kind);
+    if (result.error) throw HttpError.badRequest(result.error);
+    return result;
+  }
+
+  #parseExpiration(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) throw HttpError.badRequest('expiresAt must be a valid date');
+    return date;
+  }
+}
+
+module.exports = { BlockedIpService, blockedIpService: new BlockedIpService() };

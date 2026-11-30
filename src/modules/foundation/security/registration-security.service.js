@@ -27,6 +27,29 @@ function reject(statusCode, message, code, extra = {}) {
   return error;
 }
 
+let geoip = null;
+let geoipLoaded = false;
+
+/**
+ * Fallback local de geolocalización. `geoip-lite` es una dependencia opcional:
+ * si el proyecto no la instala, la geocerca solo puede resolverse por cabecera
+ * de borde o por el resolvedor inyectado en `createFoundation`.
+ */
+function countryFromGeoip(ip) {
+  if (!ip) return { country: null, source: null };
+  if (!geoipLoaded) {
+    geoipLoaded = true;
+    try { geoip = require('geoip-lite'); } catch { geoip = null; }
+  }
+  if (!geoip) return { country: null, source: null };
+  try {
+    const record = geoip.lookup(ip);
+    return { country: record?.country ?? null, source: 'geoip-lite' };
+  } catch {
+    return { country: null, source: null };
+  }
+}
+
 class RegistrationSecurityService {
   /**
    * Evalúa un intento de registro y lanza HttpError si debe rechazarse.
@@ -190,8 +213,8 @@ class RegistrationSecurityService {
     }
 
     const geolocation = getGeolocation();
-    if (!ip || typeof geolocation?.resolveCountry !== 'function') {
-      return { country: null, source: null };
+    if (typeof geolocation?.resolveCountry !== 'function') {
+      return countryFromGeoip(ip);
     }
 
     try {

@@ -121,10 +121,16 @@ class BlockedEmailService extends BaseService {
     }
 
     await this.ensureSeed();
-    const matches = await this.repository.findActiveMatches(normalized, domain);
+    // Un dominio bloqueado cubre también sus subdominios (sub.dominio.com).
+    const domainCandidates = domain
+      ? domain.split('.').map((_part, index, parts) => parts.slice(index).join('.'))
+      : [];
+    const matches = await this.repository.findActiveMatches(normalized, domainCandidates);
     const exact = matches.find((entry) => entry.kind === BLOCK_KIND.EMAIL && entry.value === normalized);
     if (exact) return exact;
-    const byDomain = matches.find((entry) => entry.kind === BLOCK_KIND.DOMAIN && entry.value === domain);
+    const byDomain = matches.find((entry) => (
+      entry.kind === BLOCK_KIND.DOMAIN && domainCandidates.includes(entry.value)
+    ));
     return byDomain ?? null;
   }
 

@@ -9,9 +9,9 @@ class BlockedEmailRepository extends MongoRepository {
     super(BlockedEmail);
   }
 
-  /** Bloqueos activos y vigentes que aplican a un correo o su dominio. */
-  findActiveMatches(email, domain, at = new Date()) {
-    const values = [email, domain].filter(Boolean);
+  /** Bloqueos activos y vigentes que aplican a un correo o sus dominios padre. */
+  findActiveMatches(email, domains, at = new Date()) {
+    const values = [email, ...(domains ?? [])].filter(Boolean);
     return this._applyTimeout(this.model.find({
       recordStatus: RECORD_STATUS.ACTIVE,
       status: BLOCK_STATUS.ACTIVE,

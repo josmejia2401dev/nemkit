@@ -39,7 +39,7 @@ class RegistrationAuditRepository extends MongoRepository {
 
   /** Conteos agrupados por motivo, país y señal. */
   stats(filter) {
-    return this.model.aggregate([
+    const pipeline = this.model.aggregate([
       { $match: filter },
       {
         $facet: {
@@ -61,7 +61,9 @@ class RegistrationAuditRepository extends MongoRepository {
           ],
         },
       },
-    ]).option({ maxTimeMS: this.queryTimeoutMs > 0 ? this.queryTimeoutMs : undefined });
+    ]);
+    if (this.queryTimeoutMs > 0) pipeline.option({ maxTimeMS: this.queryTimeoutMs });
+    return pipeline;
   }
 }
 

@@ -49,14 +49,23 @@ class SecurityAdminLogService extends BaseService {
     if (query.action) filter.action = String(query.action).slice(0, 64);
     if (query.entity) filter.entity = String(query.entity).slice(0, 48);
     if (query.actorId) filter.actorId = Number(query.actorId);
-    if (query.from || query.to) {
+    const from = parseDate(query.from);
+    const to = parseDate(query.to);
+    if (from || to) {
       filter.createdAt = {
-        ...(query.from ? { $gte: new Date(query.from) } : {}),
-        ...(query.to ? { $lte: new Date(query.to) } : {}),
+        ...(from ? { $gte: from } : {}),
+        ...(to ? { $lte: to } : {}),
       };
     }
     return this.filterAndPaginate(filter, { page, limit, sort: { createdAt: -1 } });
   }
+}
+
+/** Fechas inválidas se ignoran: el filtro no debe romper la consulta. */
+function parseDate(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 module.exports = { SecurityAdminLogService, securityAdminLogService: new SecurityAdminLogService() };

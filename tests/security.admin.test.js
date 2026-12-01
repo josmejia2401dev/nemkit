@@ -107,3 +107,20 @@ test('los cambios parciales conservan los overrides previos', () => {
     auditRetentionDays: 45,
   });
 });
+
+test('las excepciones anulan bloqueos por correo, dominio, IP y rango', async () => {
+  const { SecurityExceptionService } = require('../src/modules/foundation/security/security-exception.service');
+  const service = new SecurityExceptionService();
+  service.repository.activeEntries = async () => ([
+    { kind: 'domain', value: 'empresa.com' },
+    { kind: 'email', value: 'jefe@otra.com' },
+    { kind: 'ip', value: '190.85.1.2' },
+    { kind: 'cidr', value: '200.10.0.0/16' },
+  ]);
+
+  assert.equal((await service.findMatch({ email: 'soporte@empresa.com' })).value, 'empresa.com');
+  assert.equal((await service.findMatch({ email: 'jefe@otra.com' })).value, 'jefe@otra.com');
+  assert.equal((await service.findMatch({ email: 'x@y.com', ip: '190.85.1.2' })).value, '190.85.1.2');
+  assert.equal((await service.findMatch({ email: 'x@y.com', ip: '200.10.55.7' })).value, '200.10.0.0/16');
+  assert.equal(await service.findMatch({ email: 'x@y.com', ip: '8.8.8.8' }), null);
+});

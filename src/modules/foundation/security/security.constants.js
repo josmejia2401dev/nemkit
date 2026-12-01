@@ -16,6 +16,9 @@ const IP_BLOCK_KIND = Object.freeze({
 
 const IP_BLOCK_KINDS = Object.freeze(Object.values(IP_BLOCK_KIND));
 
+/** Excepciones de soporte; aceptan correo, dominio, IP o rango. */
+const EXCEPTION_KINDS = Object.freeze(['email', 'domain', 'ip', 'cidr']);
+
 const BLOCK_STATUS = Object.freeze({
   ACTIVE: 'active',
   INACTIVE: 'inactive',
@@ -128,6 +131,9 @@ const ADMIN_ACTION = Object.freeze({
   BLOCKED_IP_UPDATE: 'blocked_ip.update',
   BLOCKED_IP_DELETE: 'blocked_ip.delete',
   ATTEMPT_REVIEW: 'attempt.review',
+  EXCEPTION_CREATE: 'exception.create',
+  EXCEPTION_UPDATE: 'exception.update',
+  EXCEPTION_DELETE: 'exception.delete',
   ATTEMPT_BULK_BLOCK: 'attempt.bulk_block',
   ATTEMPT_PURGE: 'attempt.purge',
 });
@@ -137,6 +143,7 @@ module.exports = {
   BLOCK_KINDS,
   IP_BLOCK_KIND,
   IP_BLOCK_KINDS,
+  EXCEPTION_KINDS,
   BLOCK_STATUS,
   BLOCK_STATUSES,
   BLOCK_SOURCE,

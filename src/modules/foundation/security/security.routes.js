@@ -20,6 +20,12 @@ router.post('/countries/bulk', c.bulkCountries.bind(c));
 router.patch('/countries/:id', c.updateCountry.bind(c));
 router.delete('/countries/:id', c.deleteCountry.bind(c));
 
+// ── Excepciones (allowlist de soporte) ───────────────────
+router.get('/exceptions', c.listExceptions.bind(c));
+router.post('/exceptions', c.createException.bind(c));
+router.patch('/exceptions/:id', c.updateException.bind(c));
+router.delete('/exceptions/:id', c.deleteException.bind(c));
+
 // ── Intentos de registro ─────────────────────────────────
 router.get('/registrations/export', c.exportRegistrations.bind(c));
 router.get('/registrations/stats', c.registrationStats.bind(c));

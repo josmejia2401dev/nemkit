@@ -5,6 +5,7 @@ const { getGeolocation, getLogger } = require('../context');
 const { getEffectiveSecurityConfig } = require('./security.config');
 const { blockedEmailService } = require('./blocked-email.service');
 const { blockedIpService } = require('./blocked-ip.service');
+const { securityExceptionService } = require('./security-exception.service');
 const { registrationAuditService } = require('./registration-audit.service');
 const { rateLimitService } = require('./rate-limit.service');
 const { turnstileService } = require('./turnstile.service');
@@ -95,7 +96,14 @@ class RegistrationSecurityService {
     try {
       if (!config.enabled) return attempt;
 
-      if (attempt.ip) {
+      // Excepción de soporte: anula listas negras y geocerca, nunca los límites
+      // de intentos ni el captcha.
+      const exempt = await securityExceptionService.findMatch({
+        email: attempt.email,
+        ip: attempt.ip,
+      });
+
+      if (attempt.ip && !exempt) {
         const blocked = await blockedIpService.findBlocking(attempt.ip);
         if (blocked) {
           throw reject(403, 'Registration not allowed', REGISTRATION_REASON.IP_BLOCKED);
@@ -127,7 +135,7 @@ class RegistrationSecurityService {
         );
       }
 
-      if (config.geoEnabled) {
+      if (config.geoEnabled && !exempt) {
         const resolved = await this.#resolveCountry(attempt.ip, input.edgeCountry);
         attempt.country = resolved.country;
         attempt.countrySource = resolved.source;
@@ -140,7 +148,7 @@ class RegistrationSecurityService {
         }
       }
 
-      if (attempt.email) {
+      if (attempt.email && !exempt) {
         const blocked = await blockedEmailService.findBlocking(attempt.email);
         if (blocked) {
           const code = blocked.kind === 'domain'

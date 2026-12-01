@@ -7,6 +7,7 @@ const {
   BLOCK_REASONS,
   BLOCK_STATUSES,
   COUNTRY_ACTIONS,
+  EXCEPTION_KINDS,
   GEO_MODES,
   GEO_UNKNOWN_ACTIONS,
   REVIEW_STATUSES,
@@ -112,6 +113,22 @@ const attemptPurgeSchema = createValidator({
   reviewStatus: { type: 'string', enum: REVIEW_STATUSES },
 });
 
+const exceptionCreateSchema = createValidator({
+  kind: { type: 'string', required: true, enum: EXCEPTION_KINDS },
+  value: { type: 'string', required: true, trim: true, minLength: 3, maxLength: 254 },
+  expiresAt: { type: 'date' },
+  notes: { type: 'string', trim: true, maxLength: 300 },
+});
+
+const exceptionUpdateSchema = createValidator({
+  kind: { type: 'string', enum: EXCEPTION_KINDS },
+  value: { type: 'string', trim: true, minLength: 3, maxLength: 254 },
+  status: { type: 'string', enum: BLOCK_STATUSES },
+  expiresAt: { type: 'date' },
+  clearExpiration: { type: 'boolean' },
+  notes: { type: 'string', trim: true, maxLength: 300 },
+});
+
 module.exports = {
   blockedEmailCreateSchema,
   blockedEmailUpdateSchema,
@@ -124,4 +141,6 @@ module.exports = {
   attemptUpdateSchema,
   attemptBulkBlockSchema,
   attemptPurgeSchema,
+  exceptionCreateSchema,
+  exceptionUpdateSchema,
 };

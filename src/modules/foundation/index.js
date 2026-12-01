@@ -45,6 +45,7 @@ function createFoundation(options = {}) {
     SecuritySettings: require('./security/security-settings.model'),
     SecurityCountry: require('./security/security-country.model'),
     SecurityAdminLog: require('./security/security-admin-log.model'),
+    SecurityException: require('./security/security-exception.model'),
     LegalAcceptance: require('./legal/legal.model'),
   };
 
@@ -69,6 +70,7 @@ function createFoundation(options = {}) {
     securitySettings: require('./security/security-settings.service').securitySettingsService,
     securityCountries: require('./security/security-country.service').securityCountryService,
     securityAdminLog: require('./security/security-admin-log.service').securityAdminLogService,
+    securityExceptions: require('./security/security-exception.service').securityExceptionService,
     legal: require('./legal/legal.service').legalService,
   };
 

@@ -50,6 +50,17 @@ const UserSchema = applyPlatformSchema({
     lastSentAt: { type: Date, default: null },
     verifiedAt: { type: Date, default: null },
   },
+  // Snapshot de la aceptación legal vigente al momento del registro. El
+  // histórico completo (incluidos cambios de marketing) vive en
+  // `foundation_legal_acceptances`.
+  legal: {
+    termsVersion: { type: String, default: null },
+    privacyVersion: { type: String, default: null },
+    acceptedAt: { type: Date, default: null },
+    marketingConsent: { type: Boolean, default: false },
+    marketingConsentUpdatedAt: { type: Date, default: null },
+    source: { type: String, default: null },
+  },
 });
 
 // Email único entre usuarios no eliminados. Parcial para permitir reutilizar el

@@ -1,6 +1,7 @@
 'use strict';
 
 const { createValidator } = require('../internal');
+const { LEGAL_ACCEPTANCE_REQUIRED_MESSAGE } = require('../legal/legal.constants');
 
 const registerSchema = createValidator({
   fullName: { type: 'string', required: true, trim: true, minLength: 2, maxLength: 100 },
@@ -11,6 +12,20 @@ const registerSchema = createValidator({
   // Token de Cloudflare Turnstile. Se valida en el motor de seguridad del
   // foundation; aquí solo se transporta sin persistirse.
   turnstileToken: { type: 'string', trim: true, maxLength: 2048 },
+  // Aceptación obligatoria de Términos y Política de Datos (Ley 1581 de 2012).
+  // El mensaje se devuelve tal cual para que el usuario sepa qué falta.
+  acceptedTerms: {
+    type: 'boolean',
+    required: true,
+    message: LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
+    custom: (value) => (value === true ? null : LEGAL_ACCEPTANCE_REQUIRED_MESSAGE),
+  },
+  // Versión leída por el cliente. Si llega desactualizada, el servicio responde
+  // 409 para que el usuario vuelva a leer el documento.
+  termsVersion: { type: 'string', trim: true, maxLength: 32 },
+  privacyVersion: { type: 'string', trim: true, maxLength: 32 },
+  // Autorización opcional e independiente de comunicaciones comerciales.
+  marketingConsent: { type: 'boolean', default: false },
 });
 
 const loginSchema = createValidator({

@@ -42,6 +42,7 @@ function createFoundation(options = {}) {
     BlockedEmail: require('./security/blocked-email.model'),
     BlockedIp: require('./security/blocked-ip.model'),
     RegistrationAudit: require('./security/registration-audit.model'),
+    LegalAcceptance: require('./legal/legal.model'),
   };
 
   const services = {
@@ -62,6 +63,7 @@ function createFoundation(options = {}) {
     blockedIps: require('./security/blocked-ip.service').blockedIpService,
     registrationAudit: require('./security/registration-audit.service').registrationAuditService,
     registrationSecurity: require('./security/registration-security.service').registrationSecurity,
+    legal: require('./legal/legal.service').legalService,
   };
 
   const middlewares = {

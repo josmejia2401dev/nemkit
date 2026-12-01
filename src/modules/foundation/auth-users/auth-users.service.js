@@ -15,6 +15,7 @@ const {
   sendVerificationEmail,
 } = require('../auth-otp/otp.service');
 const { registrationSecurity } = require('../security/registration-security.service');
+const { legalService } = require('../legal/legal.service');
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
@@ -35,8 +36,14 @@ class AuthService {
     });
 
     try {
+      // La aceptación de Términos y Política de Datos es obligatoria; se valida
+      // antes de crear la cuenta y se guarda como evidencia versionada.
+      const legalAcceptance = legalService.assertRegistrationConsent(payload);
+      const userPayload = { ...payload, legal: legalAcceptance };
+
       if (!isEmailVerificationEnabled()) {
-        const user = await usersService.create(payload);
+        const user = await usersService.create(userPayload);
+        await this.#recordLegalAcceptance(user, legalAcceptance, deviceInfo);
         const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
         await registrationSecurity.recordAllowed(attempt, user.id);
         return {
@@ -50,7 +57,8 @@ class AuthService {
       // Fallar antes de crear la cuenta si el proyecto no tiene transporte de correo.
       assertNotifier();
 
-      const user = await usersService.create(payload);
+      const user = await usersService.create(userPayload);
+      await this.#recordLegalAcceptance(user, legalAcceptance, deviceInfo);
       const otp = createOtp();
       await usersService.setEmailVerification(user.id, {
         'emailVerification.codeHash': otp.codeHash,
@@ -349,6 +357,30 @@ class AuthService {
     if (userId == null) return 'retail';
     const owner = await usersService.findById(userId);
     return owner?.businessType ?? 'retail';
+  }
+
+  /**
+   * Histórico inmutable de la aceptación. La copia resumida ya quedó en el
+   * usuario, así que un fallo aquí no debe romper un registro completado.
+   */
+  async #recordLegalAcceptance(user, acceptance, deviceInfo) {
+    try {
+      await legalService.recordAcceptance({
+        userId: user.id,
+        termsVersion: acceptance.termsVersion,
+        privacyVersion: acceptance.privacyVersion,
+        acceptedAt: acceptance.acceptedAt,
+        marketingConsent: acceptance.marketingConsent,
+        ip: deviceInfo.ip ?? null,
+        userAgent: deviceInfo.userAgent ?? null,
+        source: 'register',
+      });
+    } catch (error) {
+      getLogger().warn('Legal acceptance could not be recorded', {
+        userId: user.id,
+        error: error?.message,
+      });
+    }
   }
 
   /**

@@ -40,17 +40,19 @@ class UsersService extends BaseService {
           passwordHash,
           roles: ['ADMIN'],
           security: { mustChangePassword: false },
-          ...(payload.legal
+          ...(payload.termsAndConditions
             ? {
-              legal: {
-                termsVersion: payload.legal.termsVersion ?? null,
-                privacyVersion: payload.legal.privacyVersion ?? null,
-                acceptedAt: payload.legal.acceptedAt ?? new Date(),
-                marketingConsent: payload.legal.marketingConsent === true,
-                marketingConsentUpdatedAt: payload.legal.marketingConsent === true
-                  ? payload.legal.acceptedAt ?? new Date()
+              termsAndConditions: {
+                acceptedTerms: payload.termsAndConditions.acceptedTerms === true,
+                acceptedPrivacy: payload.termsAndConditions.acceptedPrivacy === true,
+                marketingConsent: payload.termsAndConditions.marketingConsent === true,
+                termsVersion: payload.termsAndConditions.termsVersion ?? null,
+                privacyVersion: payload.termsAndConditions.privacyVersion ?? null,
+                acceptedAt: payload.termsAndConditions.acceptedAt ?? new Date(),
+                marketingConsentUpdatedAt: payload.termsAndConditions.marketingConsent === true
+                  ? payload.termsAndConditions.acceptedAt ?? new Date()
                   : null,
-                source: payload.legal.source ?? 'register',
+                source: payload.termsAndConditions.source ?? 'register',
               },
             }
             : {}),

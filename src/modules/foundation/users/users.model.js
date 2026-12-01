@@ -50,14 +50,17 @@ const UserSchema = applyPlatformSchema({
     lastSentAt: { type: Date, default: null },
     verifiedAt: { type: Date, default: null },
   },
-  // Snapshot de la aceptación legal vigente al momento del registro. El
-  // histórico completo (incluidos cambios de marketing) vive en
+  // Consentimientos aceptados por el usuario. Los dos primeros son requisito
+  // para registrarse; `marketingConsent` es opcional e independiente. El
+  // histórico completo (con IP y user-agent) vive en
   // `foundation_legal_acceptances`.
-  legal: {
+  termsAndConditions: {
+    acceptedTerms: { type: Boolean, default: false },
+    acceptedPrivacy: { type: Boolean, default: false },
+    marketingConsent: { type: Boolean, default: false },
     termsVersion: { type: String, default: null },
     privacyVersion: { type: String, default: null },
     acceptedAt: { type: Date, default: null },
-    marketingConsent: { type: Boolean, default: false },
     marketingConsentUpdatedAt: { type: Date, default: null },
     source: { type: String, default: null },
   },

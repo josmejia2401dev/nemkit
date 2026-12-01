@@ -39,7 +39,7 @@ class AuthService {
       // La aceptación de Términos y Política de Datos es obligatoria; se valida
       // antes de crear la cuenta y se guarda como evidencia versionada.
       const legalAcceptance = legalService.assertRegistrationConsent(payload);
-      const userPayload = { ...payload, legal: legalAcceptance };
+      const userPayload = { ...payload, termsAndConditions: legalAcceptance };
 
       if (!isEmailVerificationEnabled()) {
         const user = await usersService.create(userPayload);

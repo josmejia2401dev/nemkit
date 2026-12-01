@@ -88,6 +88,8 @@ class LegalService extends BaseService {
     }
 
     return {
+      acceptedTerms: true,
+      acceptedPrivacy: true,
       termsVersion,
       privacyVersion,
       acceptedAt: new Date(),
@@ -116,7 +118,9 @@ class LegalService extends BaseService {
       termsVersion,
       privacyVersion,
       acceptedAt: at,
-      documentTypes: [LEGAL_DOCUMENT_TYPE.TERMS, LEGAL_DOCUMENT_TYPE.PRIVACY],
+      documentTypes: source === 'register'
+        ? [LEGAL_DOCUMENT_TYPE.TERMS, LEGAL_DOCUMENT_TYPE.PRIVACY]
+        : [],
       marketingConsent: marketingConsent === true,
       marketingConsentAt: marketingConsent === true ? at : null,
       ip,
@@ -132,6 +136,7 @@ class LegalService extends BaseService {
     return {
       userId,
       acceptedTerms: Boolean(latest),
+      acceptedPrivacy: Boolean(latest),
       acceptedAt: latest?.acceptedAt ?? null,
       termsVersion: latest?.termsVersion ?? null,
       privacyVersion: latest?.privacyVersion ?? null,
@@ -158,8 +163,8 @@ class LegalService extends BaseService {
 
     const now = new Date();
     await usersService.updateById(userId, {
-      'legal.marketingConsent': enabled === true,
-      'legal.marketingConsentUpdatedAt': now,
+      'termsAndConditions.marketingConsent': enabled === true,
+      'termsAndConditions.marketingConsentUpdatedAt': now,
     }, userId);
 
     await this.recordAcceptance({

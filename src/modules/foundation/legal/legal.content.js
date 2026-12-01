@@ -59,7 +59,7 @@ const TERMS_DOCUMENT = {
       bullets: [
         'Suministrar información veraz, completa y actualizada, y mantenerla al día.',
         'Custodiar la contraseña y los códigos de verificación de acceso.',
-        'Notificar de inmediato a contacto@nemkit.com cualquier uso no autorizado o sospecha de compromiso de la cuenta.',
+        `Notificar de inmediato a ${LEGAL_CONTACT_EMAIL} cualquier uso no autorizado o sospecha de compromiso de la cuenta.`,
         'No crear cuentas múltiples para eludir límites, sanciones o controles de seguridad.',
         'Atender las verificaciones razonables que NemKit solicite para proteger la cuenta.',
       ],

@@ -22,7 +22,7 @@ const LEGAL_SLUG = Object.freeze({
 
 const LEGAL_VERSION = '2026-11-27';
 
-const LEGAL_CONTACT_EMAIL = 'contacto@nemkit.com';
+const LEGAL_CONTACT_EMAIL = 'nemkit.local@gmail.com';
 
 /** Texto exacto de las casillas del registro. Frontend y backend comparten el contrato. */
 const LEGAL_CONSENT_COPY = Object.freeze({

@@ -42,6 +42,9 @@ function createFoundation(options = {}) {
     BlockedEmail: require('./security/blocked-email.model'),
     BlockedIp: require('./security/blocked-ip.model'),
     RegistrationAudit: require('./security/registration-audit.model'),
+    SecuritySettings: require('./security/security-settings.model'),
+    SecurityCountry: require('./security/security-country.model'),
+    SecurityAdminLog: require('./security/security-admin-log.model'),
     LegalAcceptance: require('./legal/legal.model'),
   };
 
@@ -63,6 +66,9 @@ function createFoundation(options = {}) {
     blockedIps: require('./security/blocked-ip.service').blockedIpService,
     registrationAudit: require('./security/registration-audit.service').registrationAuditService,
     registrationSecurity: require('./security/registration-security.service').registrationSecurity,
+    securitySettings: require('./security/security-settings.service').securitySettingsService,
+    securityCountries: require('./security/security-country.service').securityCountryService,
+    securityAdminLog: require('./security/security-admin-log.service').securityAdminLogService,
     legal: require('./legal/legal.service').legalService,
   };
 

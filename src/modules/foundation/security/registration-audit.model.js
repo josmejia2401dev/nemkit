@@ -5,6 +5,9 @@ const {
   REGISTRATION_DECISIONS,
   REGISTRATION_DECISION,
   REGISTRATION_REASONS,
+  REVIEW_STATUS,
+  REVIEW_STATUSES,
+  BOT_SIGNALS,
 } = require('./security.constants');
 
 /**
@@ -34,6 +37,19 @@ const RegistrationAuditSchema = applyPlatformSchema({
   reasonCode: { type: String, enum: REGISTRATION_REASONS, required: true, index: true },
   reasonDetail: { type: String, trim: true, default: '', maxlength: 500 },
   userId: { type: Number, default: null, index: true },
+  // Flujo de trabajo del administrador: la evidencia no se reescribe, solo se
+  // marca si ya fue revisada o descartada.
+  reviewStatus: {
+    type: String,
+    enum: REVIEW_STATUSES,
+    default: REVIEW_STATUS.PENDING,
+    index: true,
+  },
+  reviewedBy: { type: Number, default: null },
+  reviewedAt: { type: Date, default: null },
+  reviewNotes: { type: String, trim: true, default: '', maxlength: 500 },
+  // Señales que sugieren automatización (captcha fallido, rate limit, etc.).
+  signals: [{ type: String, enum: BOT_SIGNALS }],
 });
 
 RegistrationAuditSchema.index({ createdAt: -1 });

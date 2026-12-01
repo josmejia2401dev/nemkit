@@ -66,6 +66,72 @@ const REGISTRATION_REASON = Object.freeze({
 
 const REGISTRATION_REASONS = Object.freeze(Object.values(REGISTRATION_REASON));
 
+/** Reglas por país: permitir o bloquear explícitamente. */
+const COUNTRY_ACTION = Object.freeze({
+  ALLOW: 'allow',
+  BLOCK: 'block',
+});
+
+const COUNTRY_ACTIONS = Object.freeze(Object.values(COUNTRY_ACTION));
+
+/** Modo global cuando el país no tiene una regla explícita. */
+const GEO_MODE = Object.freeze({
+  ALLOWLIST: 'allowlist',
+  BLOCKLIST: 'blocklist',
+});
+
+const GEO_MODES = Object.freeze(Object.values(GEO_MODE));
+
+const GEO_UNKNOWN_ACTION = Object.freeze({
+  ALLOW: 'allow',
+  REJECT: 'reject',
+});
+
+const GEO_UNKNOWN_ACTIONS = Object.freeze(Object.values(GEO_UNKNOWN_ACTION));
+
+/** Documento único de configuración editable del motor. */
+const SECURITY_SETTINGS_KEY = 'global';
+
+/** Flujo de trabajo de los intentos de registro. */
+const REVIEW_STATUS = Object.freeze({
+  PENDING: 'pending',
+  REVIEWED: 'reviewed',
+  DISMISSED: 'dismissed',
+});
+
+const REVIEW_STATUSES = Object.freeze(Object.values(REVIEW_STATUS));
+
+/** Señales que marcan un intento como automatizado o sospechoso. */
+const BOT_SIGNAL = Object.freeze({
+  CAPTCHA_FAILED: 'captcha_failed',
+  RATE_LIMIT: 'rate_limit',
+  BLOCKED: 'blocked',
+  COUNTRY_BLOCKED: 'country_blocked',
+  EMPTY_USER_AGENT: 'empty_user_agent',
+  DISPOSABLE_EMAIL: 'disposable_email',
+});
+
+const BOT_SIGNALS = Object.freeze(Object.values(BOT_SIGNAL));
+
+/** Acciones registradas en la bitácora del administrador. */
+const ADMIN_ACTION = Object.freeze({
+  SETTINGS_UPDATE: 'settings.update',
+  SETTINGS_RESET: 'settings.reset',
+  COUNTRY_CREATE: 'country.create',
+  COUNTRY_UPDATE: 'country.update',
+  COUNTRY_BULK: 'country.bulk',
+  COUNTRY_DELETE: 'country.delete',
+  BLOCKED_EMAIL_CREATE: 'blocked_email.create',
+  BLOCKED_EMAIL_UPDATE: 'blocked_email.update',
+  BLOCKED_EMAIL_DELETE: 'blocked_email.delete',
+  BLOCKED_IP_CREATE: 'blocked_ip.create',
+  BLOCKED_IP_UPDATE: 'blocked_ip.update',
+  BLOCKED_IP_DELETE: 'blocked_ip.delete',
+  ATTEMPT_REVIEW: 'attempt.review',
+  ATTEMPT_BULK_BLOCK: 'attempt.bulk_block',
+  ATTEMPT_PURGE: 'attempt.purge',
+});
+
 module.exports = {
   BLOCK_KIND,
   BLOCK_KINDS,
@@ -81,4 +147,16 @@ module.exports = {
   REGISTRATION_DECISIONS,
   REGISTRATION_REASON,
   REGISTRATION_REASONS,
+  COUNTRY_ACTION,
+  COUNTRY_ACTIONS,
+  GEO_MODE,
+  GEO_MODES,
+  GEO_UNKNOWN_ACTION,
+  GEO_UNKNOWN_ACTIONS,
+  SECURITY_SETTINGS_KEY,
+  REVIEW_STATUS,
+  REVIEW_STATUSES,
+  BOT_SIGNAL,
+  BOT_SIGNALS,
+  ADMIN_ACTION,
 };

@@ -2,7 +2,7 @@
 
 const { HttpError, RequestContext } = require('../internal');
 const { getGeolocation, getLogger } = require('../context');
-const { getSecurityConfig } = require('./security.config');
+const { getEffectiveSecurityConfig } = require('./security.config');
 const { blockedEmailService } = require('./blocked-email.service');
 const { blockedIpService } = require('./blocked-ip.service');
 const { registrationAuditService } = require('./registration-audit.service');
@@ -12,6 +12,7 @@ const {
   REGISTRATION_DECISION,
   REGISTRATION_REASON,
   REGISTRATION_REASONS,
+  BOT_SIGNAL,
 } = require('./security.constants');
 const {
   normalizeEmail,
@@ -19,6 +20,8 @@ const {
   normalizeIp,
   subnetKey,
   truncate,
+  isDisposableEmail,
+  resolveCountryDecision,
 } = require('./security.utils');
 
 function reject(statusCode, message, code, extra = {}) {
@@ -84,7 +87,7 @@ class RegistrationSecurityService {
    * @returns {Promise<Object>} intento evaluado para auditar el resultado final
    */
   async assertAllowed(input = {}) {
-    const config = getSecurityConfig();
+    const config = await getEffectiveSecurityConfig();
     const attempt = this.#buildAttempt(input);
 
     warnIfClientIpUntrusted(config);
@@ -129,12 +132,11 @@ class RegistrationSecurityService {
         attempt.country = resolved.country;
         attempt.countrySource = resolved.source;
 
-        if (!attempt.country) {
-          if (config.geoUnknownAction === 'reject') {
-            throw reject(403, 'Registration is not available in your region', REGISTRATION_REASON.COUNTRY_UNKNOWN);
-          }
-        } else if (!config.allowedCountries.includes(attempt.country)) {
-          throw reject(403, 'Registration is not available in your region', REGISTRATION_REASON.COUNTRY_NOT_ALLOWED);
+        if (resolveCountryDecision(config, attempt.country) === 'reject') {
+          const code = attempt.country
+            ? REGISTRATION_REASON.COUNTRY_NOT_ALLOWED
+            : REGISTRATION_REASON.COUNTRY_UNKNOWN;
+          throw reject(403, 'Registration is not available in your region', code);
         }
       }
 
@@ -260,9 +262,35 @@ class RegistrationSecurityService {
       : REGISTRATION_REASON.REGISTRATION_FAILED;
   }
 
+  /** Señales de automatización que el panel usa para filtrar "solo bots". */
+  #signals(attempt, result) {
+    const signals = new Set();
+    if (attempt.captchaRequired && !attempt.captchaSuccess) {
+      signals.add(BOT_SIGNAL.CAPTCHA_FAILED);
+    }
+    if (['RATE_LIMIT_IP', 'RATE_LIMIT_EMAIL', 'RATE_LIMIT_SUBNET'].includes(result.reasonCode)) {
+      signals.add(BOT_SIGNAL.RATE_LIMIT);
+    }
+    if (['IP_BLOCKED', 'EMAIL_BLOCKED', 'DOMAIN_BLOCKED'].includes(result.reasonCode)) {
+      signals.add(BOT_SIGNAL.BLOCKED);
+    }
+    if (['COUNTRY_NOT_ALLOWED', 'COUNTRY_UNKNOWN'].includes(result.reasonCode)) {
+      signals.add(BOT_SIGNAL.COUNTRY_BLOCKED);
+    }
+    if (!attempt.userAgent) signals.add(BOT_SIGNAL.EMPTY_USER_AGENT);
+    if (attempt.email && isDisposableEmail(attempt.email)) {
+      signals.add(BOT_SIGNAL.DISPOSABLE_EMAIL);
+    }
+    return [...signals];
+  }
+
   async #audit(attempt, result) {
     try {
-      await registrationAuditService.record({ ...attempt, ...result });
+      await registrationAuditService.record({
+        ...attempt,
+        ...result,
+        signals: this.#signals(attempt, result),
+      });
     } catch (error) {
       try {
         getLogger().warn('Registration audit could not be stored', { error: error?.message });

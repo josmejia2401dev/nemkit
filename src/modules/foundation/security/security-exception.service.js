@@ -1,6 +1,7 @@
 'use strict';
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../internal');
+const { remembered, invalidatePrefix, queryHash } = require('../runtime-cache');
 const { SecurityExceptionRepository } = require('./security-exception.repository');
 const {
   EXCEPTION_KINDS,
@@ -45,7 +46,11 @@ class SecurityExceptionService extends BaseService {
       ? { value: query.search.trim(), fields: ['value', 'notes'] }
       : null;
 
-    return this.filterAndPaginate(filter, { page, limit, sort: { createdAt: -1 }, search });
+    const key = `security:exceptions:list:${queryHash({ page, limit, filter, search })}`;
+    return remembered(key, 30_000, () => this.filterAndPaginate(
+      filter,
+      { page, limit, sort: { createdAt: -1 }, search },
+    ));
   }
 
   async createEntry(data = {}, userId = null) {
@@ -174,6 +179,7 @@ class SecurityExceptionService extends BaseService {
 
   #invalidate() {
     this.cache = { entries: null, expiresAt: 0 };
+    invalidatePrefix('security:exceptions:list:');
   }
 
   #parseExpiration(value) {

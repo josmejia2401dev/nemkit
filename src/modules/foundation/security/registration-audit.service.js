@@ -15,6 +15,7 @@ const {
   BOT_SIGNALS,
 } = require('./security.constants');
 const { emailDomain, subnetKey } = require('./security.utils');
+const { remembered, invalidate, invalidatePrefix, queryHash } = require('../runtime-cache');
 
 const MAX_BULK = 200;
 const MAX_EXPORT = 5000;
@@ -81,6 +82,7 @@ class RegistrationAuditService extends BaseService {
       },
       userId,
     );
+    this.#invalidateStats();
     return { before: current, after: updated };
   }
 
@@ -114,14 +116,17 @@ class RegistrationAuditService extends BaseService {
 
   async stats(query = {}) {
     const filter = this.#buildFilter(query);
-    const [result] = await this.repository.stats(filter);
-    const pick = (items) => (items ?? []).map((item) => ({ value: item._id ?? null, count: item.count }));
-    return {
-      total: result?.total?.[0]?.value ?? 0,
-      byReason: pick(result?.byReason),
-      byCountry: pick(result?.byCountry),
-      bySignal: pick(result?.bySignal),
-    };
+    const key = `security:audit:stats:${queryHash(filter)}`;
+    return remembered(key, 30_000, async () => {
+      const [result] = await this.repository.stats(filter);
+      const pick = (items) => (items ?? []).map((item) => ({ value: item._id ?? null, count: item.count }));
+      return {
+        total: result?.total?.[0]?.value ?? 0,
+        byReason: pick(result?.byReason),
+        byCountry: pick(result?.byCountry),
+        bySignal: pick(result?.bySignal),
+      };
+    });
   }
 
   /**
@@ -207,6 +212,7 @@ class RegistrationAuditService extends BaseService {
       result.blocked += 1;
     }
 
+    this.#invalidateStats();
     return result;
   }
 
@@ -251,6 +257,7 @@ class RegistrationAuditService extends BaseService {
       this.#blockedUpdate(current, ref ? [ref] : [], notes, userId),
       userId,
     );
+    this.#invalidateStats();
     return { attempt: withDefaults(attempt), block: ref, created: result[counter] === 1 };
   }
 
@@ -297,6 +304,7 @@ class RegistrationAuditService extends BaseService {
       await this.updateById(attempt.id, update, userId);
     }
 
+    this.#invalidateStats();
     return this.getDetail(id);
   }
 
@@ -320,6 +328,7 @@ class RegistrationAuditService extends BaseService {
     if (payload.reviewStatus !== undefined) filter.reviewStatus = payload.reviewStatus;
 
     const result = await this.repository.purge(filter);
+    this.#invalidateStats();
     return {
       deleted: result.deleted,
       before: before.toISOString(),
@@ -329,41 +338,48 @@ class RegistrationAuditService extends BaseService {
   }
 
   async summary() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    return remembered('security:audit:summary', 15_000, async () => {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
 
-    const [
-      totalToday,
-      allowedToday,
-      rejectedToday,
-      pendingReview,
-      suspiciousToday,
-      topReasons,
-      recent,
-    ] = await Promise.all([
-      this.countDocuments({ createdAt: { $gte: today } }),
-      this.countDocuments({ createdAt: { $gte: today }, decision: 'allowed' }),
-      this.countDocuments({
-        createdAt: { $gte: today },
-        decision: { $in: ['rejected', 'blocked'] },
-      }),
-      this.countDocuments({ reviewStatus: REVIEW_STATUS.PENDING, decision: 'rejected' }),
-      this.countDocuments({ createdAt: { $gte: today }, 'signals.0': { $exists: true } }),
-      this.repository.topReasons(today),
-      this.repository.recent(8),
-    ]);
+      const [
+        totalToday,
+        allowedToday,
+        rejectedToday,
+        pendingReview,
+        suspiciousToday,
+        topReasons,
+        recent,
+      ] = await Promise.all([
+        this.countDocuments({ createdAt: { $gte: today } }),
+        this.countDocuments({ createdAt: { $gte: today }, decision: 'allowed' }),
+        this.countDocuments({
+          createdAt: { $gte: today },
+          decision: { $in: ['rejected', 'blocked'] },
+        }),
+        this.countDocuments({ reviewStatus: REVIEW_STATUS.PENDING, decision: 'rejected' }),
+        this.countDocuments({ createdAt: { $gte: today }, 'signals.0': { $exists: true } }),
+        this.repository.topReasons(today),
+        this.repository.recent(8),
+      ]);
 
-    return {
-      today: {
-        total: totalToday,
-        allowed: allowedToday,
-        rejected: rejectedToday,
-        suspicious: suspiciousToday,
-      },
-      pendingReview,
-      topReasons: topReasons.map((item) => ({ code: item._id, count: item.count })),
-      recent: recent.map((item) => withDefaults({ ...item, id: item._id })),
-    };
+      return {
+        today: {
+          total: totalToday,
+          allowed: allowedToday,
+          rejected: rejectedToday,
+          suspicious: suspiciousToday,
+        },
+        pendingReview,
+        topReasons: topReasons.map((item) => ({ code: item._id, count: item.count })),
+        recent: recent.map((item) => withDefaults({ ...item, id: item._id })),
+      };
+    });
+  }
+
+  #invalidateStats() {
+    invalidate('security:audit:summary');
+    invalidatePrefix('security:audit:stats:');
   }
 
   /** Filtro compartido por lista, exportación y estadísticas. */

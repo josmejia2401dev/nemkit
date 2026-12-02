@@ -2,6 +2,7 @@
 
 const { BaseService } = require('../internal');
 const { SecuritySettingsRepository } = require('./security-settings.repository');
+const { remembered, invalidate } = require('../runtime-cache');
 const {
   SECURITY_SETTINGS_KEY,
 } = require('./security.constants');
@@ -28,22 +29,24 @@ class SecuritySettingsService extends BaseService {
   }
 
   async get() {
-    const [effective, document] = await Promise.all([
-      getEffectiveSecurityConfig({ fresh: true }),
-      this.repository.findByKey(SECURITY_SETTINGS_KEY),
-    ]);
-    const defaults = getSecurityConfig();
-    return {
-      effective: presentConfig(effective),
-      defaults: presentConfig({
-        ...defaults,
-        countryRules: new Map(),
-        geoMode: 'allowlist',
-      }),
-      overrides: document?.overrides ?? {},
-      updatedAt: document?.updatedAt ?? null,
-      updatedBy: document?.updatedBy ?? null,
-    };
+    return remembered('security:settings', 15_000, async () => {
+      const [effective, document] = await Promise.all([
+        getEffectiveSecurityConfig({ fresh: true }),
+        this.repository.findByKey(SECURITY_SETTINGS_KEY),
+      ]);
+      const defaults = getSecurityConfig();
+      return {
+        effective: presentConfig(effective),
+        defaults: presentConfig({
+          ...defaults,
+          countryRules: new Map(),
+          geoMode: 'allowlist',
+        }),
+        overrides: document?.overrides ?? {},
+        updatedAt: document?.updatedAt ?? null,
+        updatedBy: document?.updatedBy ?? null,
+      };
+    });
   }
 
   /** Aplica un cambio parcial; los valores ausentes conservan su override. */
@@ -56,6 +59,7 @@ class SecuritySettingsService extends BaseService {
       userId,
     );
     invalidateSecurityConfig();
+    invalidate('security:settings');
     return this.get();
   }
 
@@ -67,6 +71,7 @@ class SecuritySettingsService extends BaseService {
       userId,
     );
     invalidateSecurityConfig();
+    invalidate('security:settings');
     return this.get();
   }
 }

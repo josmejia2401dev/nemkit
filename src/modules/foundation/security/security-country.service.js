@@ -8,6 +8,7 @@ const {
   BLOCK_STATUSES,
 } = require('./security.constants');
 const { invalidateSecurityConfig } = require('./security.config');
+const { remembered, invalidate, invalidatePrefix, queryHash } = require('../runtime-cache');
 const {
   normalizeCountryCode,
   countryName,
@@ -42,21 +43,27 @@ class SecurityCountryService extends BaseService {
       ? { value: query.search.trim(), fields: ['code', 'name', 'notes'] }
       : null;
 
-    return this.filterAndPaginate(filter, { page, limit, sort: { code: 1 }, search });
+    const key = `security:countries:list:${queryHash({ page, limit, filter, search })}`;
+    return remembered(key, 30_000, () => this.filterAndPaginate(
+      filter,
+      { page, limit, sort: { code: 1 }, search },
+    ));
   }
 
   /** Catálogo completo con las reglas ya configuradas. */
   async catalog() {
-    const configured = await this.repository.configuredCodes();
-    const byCode = new Map(configured.map((item) => [item.code, item]));
-    return countryCatalog().map((item) => {
-      const rule = byCode.get(item.code);
-      return {
-        ...item,
-        configured: Boolean(rule),
-        action: rule?.action ?? null,
-        status: rule?.status ?? null,
-      };
+    return remembered('security:countries:catalog', 5 * 60_000, async () => {
+      const configured = await this.repository.configuredCodes();
+      const byCode = new Map(configured.map((item) => [item.code, item]));
+      return countryCatalog().map((item) => {
+        const rule = byCode.get(item.code);
+        return {
+          ...item,
+          configured: Boolean(rule),
+          action: rule?.action ?? null,
+          status: rule?.status ?? null,
+        };
+      });
     });
   }
 
@@ -105,6 +112,7 @@ class SecurityCountryService extends BaseService {
     }
 
     invalidateSecurityConfig();
+    this.#invalidate();
     return result;
   }
 
@@ -130,6 +138,7 @@ class SecurityCountryService extends BaseService {
     const updated = await this.updateById(id, update, userId);
     if (!updated) throw HttpError.notFound(this.notFoundMessage);
     invalidateSecurityConfig();
+    this.#invalidate();
     return updated;
   }
 
@@ -148,6 +157,7 @@ class SecurityCountryService extends BaseService {
 
     const result = await this.updateMany({ _id: { $in: ids } }, update, userId);
     invalidateSecurityConfig();
+    this.#invalidate();
     return result;
   }
 
@@ -155,7 +165,13 @@ class SecurityCountryService extends BaseService {
     const deleted = await this.softDelete(id, userId);
     if (!deleted) throw HttpError.notFound(this.notFoundMessage);
     invalidateSecurityConfig();
+    this.#invalidate();
     return deleted;
+  }
+
+  #invalidate() {
+    invalidatePrefix('security:countries:');
+    invalidate('security:settings');
   }
 
   #normalizeCodes(payload) {

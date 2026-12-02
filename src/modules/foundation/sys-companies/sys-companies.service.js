@@ -8,6 +8,7 @@ const { presentPlatformUser } = require('../users/users.presenter');
 const { presentEmployee } = require('../employees/employees.presenter');
 const { ACCOUNT_TYPE } = require('../users/users.constants');
 const { getMetrics } = require('../context');
+const { remembered, invalidatePrefix, queryHash } = require('../runtime-cache');
 
 const COMPANY_STATUSES = [RECORD_STATUS.ACTIVE, RECORD_STATUS.INACTIVE, RECORD_STATUS.ARCHIVED];
 
@@ -19,6 +20,10 @@ function positiveInteger(value, field) {
 
 class PlatformCompaniesService {
   async list(query = {}) {
+    return remembered(`sys:companies:list:${queryHash(query)}`, 15_000, () => this.#list(query));
+  }
+
+  async #list(query = {}) {
     const { page, limit, search } = paginationOptions(query);
     const result = await usersService.listOwners({ page, limit, search });
     // Los empleados viven en su propia colección: contamos ahí, no en users.
@@ -39,6 +44,10 @@ class PlatformCompaniesService {
   }
 
   async get(id) {
+    return remembered(`sys:company:${id}`, 30_000, () => this.#get(id));
+  }
+
+  async #get(id) {
     const owner = await this.#getOwner(id);
     const companyName = owner.companyName || owner.fullName;
     const businessType = owner.businessType ?? 'retail';
@@ -56,12 +65,15 @@ class PlatformCompaniesService {
 
   /** Consumo de mensajes de una empresa, agrupado por canal y estado. */
   async consumption(id) {
-    const owner = await this.#getOwner(id);
-    const metrics = getMetrics();
-    if (typeof metrics.companySummary !== 'function') {
-      return { period: null, totals: {}, byChannel: {}, byStatus: {} };
-    }
-    return metrics.companySummary(owner.id);
+    const companyId = positiveInteger(id, 'companyId');
+    return remembered(`sys:company:${companyId}:consumption`, 60_000, async () => {
+      const owner = await this.#getOwner(companyId);
+      const metrics = getMetrics();
+      if (typeof metrics.companySummary !== 'function') {
+        return { period: null, totals: {}, byChannel: {}, byStatus: {} };
+      }
+      return metrics.companySummary(owner.id);
+    });
   }
 
   /** Activar, suspender o bloquear una empresa (estado del usuario dueño). */
@@ -70,13 +82,19 @@ class PlatformCompaniesService {
     if (!COMPANY_STATUSES.includes(status)) {
       throw HttpError.badRequest(`status must be one of: ${COMPANY_STATUSES.join(', ')}`);
     }
-    return usersService.repository.changeStatus(owner.id, status, actorId);
+    const updated = await usersService.repository.changeStatus(owner.id, status, actorId);
+    invalidatePrefix('sys:companies:');
+    invalidatePrefix(`sys:company:${owner.id}`);
+    return updated;
   }
 
   /** Baja lógica: conserva historial y datos de la empresa. */
   async remove(id, actorId) {
     const owner = await this.#getOwner(id);
-    return usersService.repository.softDelete(owner.id, actorId);
+    const removed = await usersService.repository.softDelete(owner.id, actorId);
+    invalidatePrefix('sys:companies:');
+    invalidatePrefix(`sys:company:${owner.id}`);
+    return removed;
   }
 
   /** Resuelve el dueño de una empresa y valida que el id sea realmente uno. */

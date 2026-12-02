@@ -2,6 +2,7 @@
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../internal');
 const { getLogger } = require('../context');
+const { remembered, invalidate, invalidatePrefix, queryHash } = require('../runtime-cache');
 const { BlockedEmailRepository } = require('./blocked-email.repository');
 const { DISPOSABLE_EMAIL_DOMAINS } = require('./disposable-domains');
 const {
@@ -53,7 +54,11 @@ class BlockedEmailService extends BaseService {
       ? { value: query.search.trim(), fields: ['value', 'notes'] }
       : null;
 
-    return this.filterAndPaginate(filter, { page, limit, sort: { createdAt: -1 }, search });
+    const key = `security:blocked-emails:list:${queryHash({ page, limit, filter, search })}`;
+    return remembered(key, 30_000, () => this.filterAndPaginate(
+      filter,
+      { page, limit, sort: { createdAt: -1 }, search },
+    ));
   }
 
   async createEntry(data, userId) {
@@ -67,6 +72,7 @@ class BlockedEmailService extends BaseService {
       expiresAt: this.#parseExpiration(data.expiresAt),
       notes: String(data.notes ?? '').slice(0, 500),
     }, userId);
+    this.#invalidateList();
     await this.#revokeSessions(created);
     return created;
   }
@@ -108,11 +114,14 @@ class BlockedEmailService extends BaseService {
       || update.value !== undefined
       || update.kind !== undefined;
     if (shouldRevoke) await this.#revokeSessions(updated);
+    this.#invalidateList();
     return updated;
   }
 
   async removeEntry(id, userId) {
-    return this.softDelete(id, userId);
+    const deleted = await this.softDelete(id, userId);
+    this.#invalidateList();
+    return deleted;
   }
 
   async ensureSeed() {
@@ -154,15 +163,21 @@ class BlockedEmailService extends BaseService {
   }
 
   countActive() {
-    return this.repository.countDocuments({
+    return remembered('security:blocked-emails:count-active', 30_000, () => this.repository.countDocuments({
       status: BLOCK_STATUS.ACTIVE,
       recordStatus: RECORD_STATUS.ACTIVE,
       $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
-    });
+    }));
   }
 
   countAll() {
-    return this.repository.countDocuments({});
+    return remembered('security:blocked-emails:count-all', 30_000, () => this.repository.countDocuments({}));
+  }
+
+  #invalidateList() {
+    invalidatePrefix('security:blocked-emails:list:');
+    invalidate('security:blocked-emails:count-active');
+    invalidate('security:blocked-emails:count-all');
   }
 
   /**

@@ -1,6 +1,7 @@
 'use strict';
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../internal');
+const { remembered, invalidate, invalidatePrefix, queryHash } = require('../runtime-cache');
 const { BlockedIpRepository } = require('./blocked-ip.repository');
 const {
   IP_BLOCK_KINDS,
@@ -43,14 +44,18 @@ class BlockedIpService extends BaseService {
       ? { value: query.search.trim(), fields: ['value', 'notes'] }
       : null;
 
-    return this.filterAndPaginate(filter, { page, limit, sort: { createdAt: -1 }, search });
+    const key = `security:blocked-ips:list:${queryHash({ page, limit, filter, search })}`;
+    return remembered(key, 30_000, () => this.filterAndPaginate(
+      filter,
+      { page, limit, sort: { createdAt: -1 }, search },
+    ));
   }
 
   async createEntry(data, userId) {
     const prepared = this.#prepare(data);
     const existing = await this.findActive(prepared.kind, prepared.value);
     if (existing) throw HttpError.conflict('This value is already blocked');
-    return this.create({
+    const created = await this.create({
       ...prepared,
       reason: data.reason,
       status: data.status ?? BLOCK_STATUS.ACTIVE,
@@ -58,6 +63,8 @@ class BlockedIpService extends BaseService {
       notes: String(data.notes ?? '').slice(0, 500),
       expiresAt: this.#parseExpiration(data.expiresAt),
     }, userId);
+    this.#invalidateList();
+    return created;
   }
 
   /** Bloqueo activo vigente para un valor ya normalizado. */
@@ -95,11 +102,15 @@ class BlockedIpService extends BaseService {
     if (data.notes !== undefined) update.notes = String(data.notes ?? '').slice(0, 500);
     if (data.expiresAt !== undefined) update.expiresAt = this.#parseExpiration(data.expiresAt);
     if (!Object.keys(update).length) return current;
-    return this.updateById(id, update, userId);
+    const updated = await this.updateById(id, update, userId);
+    this.#invalidateList();
+    return updated;
   }
 
   async removeEntry(id, userId) {
-    return this.softDelete(id, userId);
+    const deleted = await this.softDelete(id, userId);
+    this.#invalidateList();
+    return deleted;
   }
 
   /** Devuelve el bloqueo que aplica a la IP, si existe. */
@@ -111,11 +122,17 @@ class BlockedIpService extends BaseService {
   }
 
   countActive() {
-    return this.repository.countActive();
+    return remembered('security:blocked-ips:count-active', 30_000, () => this.repository.countActive());
   }
 
   countAll() {
-    return this.repository.countDocuments({});
+    return remembered('security:blocked-ips:count-all', 30_000, () => this.repository.countDocuments({}));
+  }
+
+  #invalidateList() {
+    invalidatePrefix('security:blocked-ips:list:');
+    invalidate('security:blocked-ips:count-active');
+    invalidate('security:blocked-ips:count-all');
   }
 
   async #getOrFail(id) {

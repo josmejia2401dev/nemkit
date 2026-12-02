@@ -4,9 +4,14 @@ const { employeesService } = require('../employees/employees.service');
 const { usersService } = require('../users/users.service');
 const { paginationOptions } = require('../query.utils');
 const { presentEmployee } = require('../employees/employees.presenter');
+const { remembered, queryHash } = require('../runtime-cache');
 
 class PlatformEmployeesService {
   async list(query = {}) {
+    return remembered(`sys:employees:list:${queryHash(query)}`, 15_000, () => this.#list(query));
+  }
+
+  async #list(query = {}) {
     const { page, limit, search } = paginationOptions(query);
     const result = await employeesService.listGlobal({
       page,

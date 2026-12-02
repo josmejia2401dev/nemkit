@@ -5,6 +5,7 @@ const { EmployeesRepository } = require('./employees.repository');
 const { tokensService } = require('../tokens/tokens.service');
 const { usersService } = require('../users/users.service');
 const { limitsService } = require('../limits/limits.service');
+const { remembered, invalidatePrefix, queryHash } = require('../runtime-cache');
 const {
   EMPLOYEE_ROLE_TO_USER_ROLES,
   EMPLOYEE_ROLES,
@@ -71,8 +72,11 @@ class EmployeesService extends BaseService {
       }
       filter.role = query.role;
     }
-    const employees = await this.repository.findOptions(filter);
-    return employees.map((e) => ({ id: e._id, name: e.name, role: e.role }));
+    const key = `employees:options:${userId}:${queryHash(filter)}`;
+    return remembered(key, 60_000, async () => {
+      const employees = await this.repository.findOptions(filter);
+      return employees.map((e) => ({ id: e._id, name: e.name, role: e.role }));
+    });
   }
 
   async getOwned(id, userId) {
@@ -154,6 +158,7 @@ class EmployeesService extends BaseService {
         passwordHash,
         security: { mustChangePassword: false },
       }, actorId);
+      this.#invalidateOptions();
       return employee;
     } catch (error) {
       if (error?.code === 11000) {
@@ -184,6 +189,7 @@ class EmployeesService extends BaseService {
       if (roleChanged || deactivated) {
         await tokensService.revokeAllSessions(employeeId);
       }
+      this.#invalidateOptions();
       return employee;
     } catch (error) {
       if (error?.code === 11000) throw HttpError.conflict('Employee document number already exists');
@@ -197,6 +203,7 @@ class EmployeesService extends BaseService {
     await this.getOwned(employeeId, userId);
     const employee = await this.softDelete(employeeId, actorId);
     await tokensService.revokeAllSessions(employeeId);
+    this.#invalidateOptions();
     return employee;
   }
 
@@ -252,6 +259,10 @@ class EmployeesService extends BaseService {
       { $match: { userId: { $in: userIds }, recordStatus: RECORD_STATUS.ACTIVE } },
       { $group: { _id: '$userId', count: { $sum: 1 } } },
     ]);
+  }
+
+  #invalidateOptions() {
+    invalidatePrefix('employees:options:');
   }
 
   // Accesos directos al repositorio para el flujo de autenticación.

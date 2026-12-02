@@ -87,20 +87,23 @@ class LegalService extends BaseService {
       });
     }
 
+    const acceptedAt = new Date();
     return {
-      acceptedTerms: true,
-      acceptedPrivacy: true,
+      consents: {
+        termsAndConditions: { accepted: true, acceptedAt },
+        personalDataProcessing: { accepted: true, acceptedAt },
+      },
       termsVersion,
       privacyVersion,
-      acceptedAt: new Date(),
       marketingConsent: payload.marketingConsent === true,
+      marketingConsentUpdatedAt: payload.marketingConsent === true ? acceptedAt : null,
       source: 'register',
     };
   }
 
   /**
    * Guarda una fila inmutable de auditoría con la versión aceptada y el contexto
-   * técnico. La copia resumida vive en `foundation_users.legal`.
+   * técnico. La copia resumida vive en `foundation_users.consents`.
    */
   recordAcceptance({
     userId,
@@ -133,11 +136,19 @@ class LegalService extends BaseService {
   async getConsent(userId) {
     const latest = await this.repository.findLatestByUser(userId);
     const current = this.currentVersions();
+    const acceptedAt = latest?.acceptedAt ?? null;
     return {
       userId,
-      acceptedTerms: Boolean(latest),
-      acceptedPrivacy: Boolean(latest),
-      acceptedAt: latest?.acceptedAt ?? null,
+      consents: {
+        termsAndConditions: {
+          accepted: Boolean(latest),
+          acceptedAt,
+        },
+        personalDataProcessing: {
+          accepted: Boolean(latest),
+          acceptedAt,
+        },
+      },
       termsVersion: latest?.termsVersion ?? null,
       privacyVersion: latest?.privacyVersion ?? null,
       marketingConsent: latest?.marketingConsent === true,
@@ -163,8 +174,8 @@ class LegalService extends BaseService {
 
     const now = new Date();
     await usersService.updateById(userId, {
-      'termsAndConditions.marketingConsent': enabled === true,
-      'termsAndConditions.marketingConsentUpdatedAt': now,
+      marketingConsent: enabled === true,
+      marketingConsentUpdatedAt: now,
     }, userId);
 
     await this.recordAcceptance({

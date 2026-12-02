@@ -74,12 +74,16 @@ test('rechaza aceptaciones de versiones anteriores', () => {
 
 test('construye el snapshot de aceptación con marketing independiente', () => {
   const withoutMarketing = legalService.assertRegistrationConsent({ acceptedTerms: true });
-  assert.equal(withoutMarketing.acceptedTerms, true);
-  assert.equal(withoutMarketing.acceptedPrivacy, true);
+  assert.equal(withoutMarketing.consents.termsAndConditions.accepted, true);
+  assert.equal(withoutMarketing.consents.personalDataProcessing.accepted, true);
   assert.equal(withoutMarketing.marketingConsent, false);
   assert.equal(withoutMarketing.termsVersion, LEGAL_VERSION);
   assert.equal(withoutMarketing.privacyVersion, LEGAL_VERSION);
-  assert.ok(withoutMarketing.acceptedAt instanceof Date);
+  assert.ok(withoutMarketing.consents.termsAndConditions.acceptedAt instanceof Date);
+  assert.equal(
+    withoutMarketing.consents.termsAndConditions.acceptedAt,
+    withoutMarketing.consents.personalDataProcessing.acceptedAt,
+  );
 
   const withMarketing = legalService.assertRegistrationConsent({
     acceptedTerms: true,

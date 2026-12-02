@@ -50,20 +50,22 @@ const UserSchema = applyPlatformSchema({
     lastSentAt: { type: Date, default: null },
     verifiedAt: { type: Date, default: null },
   },
-  // Consentimientos aceptados por el usuario. Los dos primeros son requisito
-  // para registrarse; `marketingConsent` es opcional e independiente. El
-  // histórico completo (con IP y user-agent) vive en
+  // Consentimientos aceptados por el usuario. Términos y tratamiento de datos
+  // son requisito para registrarse; el marketing es opcional e independiente.
+  // El histórico completo (versiones, IP y user-agent) vive en
   // `foundation_legal_acceptances`.
-  termsAndConditions: {
-    acceptedTerms: { type: Boolean, default: false },
-    acceptedPrivacy: { type: Boolean, default: false },
-    marketingConsent: { type: Boolean, default: false },
-    termsVersion: { type: String, default: null },
-    privacyVersion: { type: String, default: null },
-    acceptedAt: { type: Date, default: null },
-    marketingConsentUpdatedAt: { type: Date, default: null },
-    source: { type: String, default: null },
+  consents: {
+    termsAndConditions: {
+      accepted: { type: Boolean, default: false },
+      acceptedAt: { type: Date, default: null },
+    },
+    personalDataProcessing: {
+      accepted: { type: Boolean, default: false },
+      acceptedAt: { type: Date, default: null },
+    },
   },
+  marketingConsent: { type: Boolean, default: false },
+  marketingConsentUpdatedAt: { type: Date, default: null },
 });
 
 // Email único entre usuarios no eliminados. Parcial para permitir reutilizar el

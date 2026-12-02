@@ -8,7 +8,7 @@ const { LEGAL_DOCUMENT_TYPES } = require('./legal.constants');
  * inmutable: nunca se actualiza, cada consentimiento genera una fila nueva con
  * la versión aceptada, la fecha y el contexto técnico de la solicitud.
  *
- * La copia resumida vive en `foundation_users.legal`; esta colección es el
+ * La copia resumida vive en `foundation_users.consents`; esta colección es el
  * histórico completo (incluye cambios posteriores del consentimiento de
  * marketing, marcados con `source: 'consent-update'`).
  */

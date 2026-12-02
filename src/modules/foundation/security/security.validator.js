@@ -99,6 +99,12 @@ const attemptUpdateSchema = createValidator({
   reviewNotes: { type: 'string', trim: true, maxLength: 500 },
 });
 
+const attemptBlockSchema = createValidator({
+  scope: { type: 'string', required: true, enum: ['email', 'domain', 'ip', 'subnet'] },
+  reason: { type: 'string', enum: BLOCK_REASONS },
+  notes: { type: 'string', trim: true, maxLength: 300 },
+});
+
 const attemptBulkBlockSchema = createValidator({
   ids: { type: 'array', required: true },
   includeSubnet: { type: 'boolean' },
@@ -109,7 +115,7 @@ const attemptBulkBlockSchema = createValidator({
 
 const attemptPurgeSchema = createValidator({
   before: { type: 'date', required: true },
-  decision: { type: 'string', enum: ['allowed', 'rejected'] },
+  decision: { type: 'string', enum: ['allowed', 'rejected', 'blocked'] },
   reviewStatus: { type: 'string', enum: REVIEW_STATUSES },
 });
 
@@ -139,6 +145,7 @@ module.exports = {
   countryUpdateSchema,
   countryBulkSchema,
   attemptUpdateSchema,
+  attemptBlockSchema,
   attemptBulkBlockSchema,
   attemptPurgeSchema,
   exceptionCreateSchema,

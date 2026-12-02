@@ -58,14 +58,28 @@ class BlockedEmailService extends BaseService {
 
   async createEntry(data, userId) {
     const prepared = this.#prepare(data);
-    const existing = await this.repository.findOne({
-      kind: prepared.kind,
-      value: prepared.value,
+    const existing = await this.findActive(prepared.kind, prepared.value);
+    if (existing) throw HttpError.conflict('This value is already blocked');
+    const created = await this.create({
+      ...prepared,
+      reason: data.reason,
+      status: data.status ?? BLOCK_STATUS.ACTIVE,
+      expiresAt: this.#parseExpiration(data.expiresAt),
+      notes: String(data.notes ?? '').slice(0, 500),
+    }, userId);
+    await this.#revokeSessions(created);
+    return created;
+  }
+
+  /** Bloqueo activo vigente para un valor ya normalizado. */
+  async findActive(kind, value) {
+    return this.repository.findOne({
+      kind,
+      value,
       recordStatus: RECORD_STATUS.ACTIVE,
       status: BLOCK_STATUS.ACTIVE,
+      $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
     });
-    if (existing) throw HttpError.conflict('This value is already blocked');
-    return this.create(prepared, userId);
   }
 
   async updateEntry(id, data, userId) {
@@ -89,7 +103,12 @@ class BlockedEmailService extends BaseService {
     if (data.notes !== undefined) update.notes = String(data.notes ?? '').slice(0, 500);
     if (data.expiresAt !== undefined) update.expiresAt = this.#parseExpiration(data.expiresAt);
     if (!Object.keys(update).length) return this.#getOrFail(id);
-    return this.updateById(id, update, userId);
+    const updated = await this.updateById(id, update, userId);
+    const shouldRevoke = update.status === BLOCK_STATUS.ACTIVE
+      || update.value !== undefined
+      || update.kind !== undefined;
+    if (shouldRevoke) await this.#revokeSessions(updated);
+    return updated;
   }
 
   async removeEntry(id, userId) {
@@ -146,6 +165,28 @@ class BlockedEmailService extends BaseService {
     return this.repository.countDocuments({});
   }
 
+  /**
+   * Revoca las sesiones de cuentas existentes que caen bajo el bloqueo. Se
+   * ejecuta después de persistir: un fallo de revocación no debe deshacer la
+   * lista negra (el usuario bloqueado tampoco podrá volver a autenticarse).
+   */
+  async #revokeSessions(entry) {
+    if (!entry || entry.status !== BLOCK_STATUS.ACTIVE) return;
+    if (entry.expiresAt && new Date(entry.expiresAt) <= new Date()) return;
+    try {
+      // Require diferido: evita el ciclo blocked-email -> users -> internal.
+      const { accountBlockService } = require('./account-block.service');
+      await accountBlockService.revokeSessionsForBlock({
+        kind: entry.kind,
+        value: entry.value,
+      });
+    } catch (error) {
+      try {
+        getLogger().warn('Account session revocation failed', { error: error?.message });
+      } catch { /* logger no disponible */ }
+    }
+  }
+
   async #getOrFail(id) {
     const entry = await this.findById(id);
     if (!entry) throw HttpError.notFound(this.notFoundMessage);
@@ -172,7 +213,7 @@ class BlockedEmailService extends BaseService {
   }
 
   #parseExpiration(value) {
-    if (value === null || value === '') return null;
+    if (value === null || value === undefined || value === '') return null;
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) throw HttpError.badRequest('expiresAt must be a valid date');
     return date;

@@ -19,6 +19,7 @@ const {
   countryUpdateSchema,
   countryBulkSchema,
   attemptUpdateSchema,
+  attemptBlockSchema,
   attemptBulkBlockSchema,
   attemptPurgeSchema,
   exceptionCreateSchema,
@@ -39,6 +40,8 @@ class SecurityController {
   async #log(req, { action, entity, entityId = null, before = null, after = null }) {
     return securityAdminLogService.record({
       actorId: req.user?.id ?? null,
+      actorEmail: req.user?.email ?? null,
+      actorName: req.user?.fullName ?? null,
       action,
       entity,
       entityId,
@@ -310,6 +313,47 @@ class SecurityController {
         after: { reviewStatus: after.reviewStatus, reviewNotes: after.reviewNotes },
       });
       return success(res, after, 'Intento actualizado');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async blockRegistration(req, res, next) {
+    try {
+      const data = payload(attemptBlockSchema, req, res);
+      if (!data) return;
+      const result = await registrationAuditService.blockOne(
+        req.params.id,
+        data,
+        req.user.id,
+      );
+      await this.#log(req, {
+        action: ADMIN_ACTION.ATTEMPT_BLOCK,
+        entity: 'registration',
+        entityId: Number(req.params.id),
+        after: {
+          scope: data.scope,
+          blockId: result.block?.blockId ?? null,
+          value: result.block?.value ?? null,
+          created: result.created,
+        },
+      });
+      return success(res, result.attempt, result.created ? 'Intento bloqueado' : 'Intento vinculado al bloqueo existente');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async unblockRegistration(req, res, next) {
+    try {
+      const after = await registrationAuditService.unblockOne(req.params.id, req.user.id);
+      await this.#log(req, {
+        action: ADMIN_ACTION.ATTEMPT_UNBLOCK,
+        entity: 'registration',
+        entityId: Number(req.params.id),
+        after: { decision: after.decision, reasonCode: after.reasonCode },
+      });
+      return success(res, after, 'Intento desbloqueado');
     } catch (error) {
       next(error);
     }

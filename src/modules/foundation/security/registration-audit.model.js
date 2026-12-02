@@ -37,6 +37,20 @@ const RegistrationAuditSchema = applyPlatformSchema({
   reasonCode: { type: String, enum: REGISTRATION_REASONS, required: true, index: true },
   reasonDetail: { type: String, trim: true, default: '', maxlength: 500 },
   userId: { type: Number, default: null, index: true },
+  // Bloqueo administrativo posterior al intento. `previousDecision` permite
+  // restaurar la decisión original al desbloquear.
+  blocked: { type: Boolean, default: false, index: true },
+  blockedAt: { type: Date, default: null },
+  blockedBy: { type: Number, default: null },
+  blockNotes: { type: String, trim: true, default: '', maxlength: 300 },
+  previousDecision: { type: String, enum: REGISTRATION_DECISIONS, default: null },
+  previousReasonCode: { type: String, enum: REGISTRATION_REASONS, default: null },
+  blockRefs: [{
+    _id: false,
+    kind: { type: String, enum: ['email', 'domain', 'ip', 'cidr'], required: true },
+    blockId: { type: Number, required: true },
+    value: { type: String, trim: true, required: true },
+  }],
   // Flujo de trabajo del administrador: la evidencia no se reescribe, solo se
   // marca si ya fue revisada o descartada.
   reviewStatus: {
@@ -56,6 +70,7 @@ RegistrationAuditSchema.index({ createdAt: -1 });
 RegistrationAuditSchema.index({ email: 1, createdAt: -1 });
 RegistrationAuditSchema.index({ ip: 1, createdAt: -1 });
 RegistrationAuditSchema.index({ decision: 1, createdAt: -1 });
+RegistrationAuditSchema.index({ 'blockRefs.blockId': 1 });
 
 module.exports = mongoose.model(
   'foundation_security_registrations',

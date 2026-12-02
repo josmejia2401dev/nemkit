@@ -23,7 +23,6 @@ class BlockedEmailRepository extends MongoRepository {
   /** Inserta la semilla de dominios desechables de forma idempotente. */
   async seedDisposable(domains) {
     if (!domains.length) return 0;
-    const now = new Date();
     const operations = domains.map((domain) => ({
       updateOne: {
         filter: {
@@ -43,8 +42,6 @@ class BlockedEmailRepository extends MongoRepository {
             expiresAt: null,
             notes: 'Lista base de correos temporales',
             recordStatus: RECORD_STATUS.ACTIVE,
-            createdAt: now,
-            updatedAt: now,
           },
         },
         upsert: true,

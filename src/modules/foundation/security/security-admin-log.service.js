@@ -22,10 +22,23 @@ class SecurityAdminLogService extends BaseService {
   }
 
   /** Registra un cambio del panel. Nunca debe romper la operación original. */
-  async record({ actorId, action, entity, entityId = null, before = null, after = null, ip = null, userAgent = null }) {
+  async record({
+    actorId,
+    actorEmail = null,
+    actorName = null,
+    action,
+    entity,
+    entityId = null,
+    before = null,
+    after = null,
+    ip = null,
+    userAgent = null,
+  }) {
     try {
       return await this.create({
         actorId,
+        actorEmail,
+        actorName,
         action,
         entity,
         entityId,

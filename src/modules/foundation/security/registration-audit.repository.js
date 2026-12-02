@@ -12,7 +12,7 @@ class RegistrationAuditRepository extends MongoRepository {
   topReasons(since, limit = 6) {
     // El aggregate de Mongoose se configura con .option(), no con maxTimeMS().
     return this.model.aggregate([
-      { $match: { createdAt: { $gte: since }, decision: 'rejected' } },
+      { $match: { createdAt: { $gte: since }, decision: { $in: ['rejected', 'blocked'] } } },
       { $group: { _id: '$reasonCode', count: { $sum: 1 } } },
       { $sort: { count: -1 } },
       { $limit: limit },

@@ -6,6 +6,8 @@ const { getEnv, getLogger, getJwtManager } = require('../context');
 const { employeesService } = require('../employees/employees.service');
 const { usersService } = require('../users/users.service');
 const { tokensService } = require('../tokens/tokens.service');
+const { blockedEmailService } = require('../security/blocked-email.service');
+const { blockedIpService } = require('../security/blocked-ip.service');
 const { EMPLOYEE_ROLE_TO_USER_ROLES, EMPLOYEE_STATUS } = require('../employees/employees.constants');
 
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -25,6 +27,7 @@ class AuthEmployeeService {
     if (employee.recordStatus !== 'active' || employee.status !== EMPLOYEE_STATUS.ACTIVE) {
       throw HttpError.forbidden('Employee account inactive');
     }
+    await assertNotSecurityBlocked(employee.email, deviceInfo.ip);
 
     if (employee.security?.lockedUntil && new Date(employee.security.lockedUntil) > new Date()) {
       const min = Math.ceil((new Date(employee.security.lockedUntil) - new Date()) / 60000);
@@ -75,6 +78,7 @@ class AuthEmployeeService {
     if (!employee || employee.recordStatus !== 'active' || employee.status !== EMPLOYEE_STATUS.ACTIVE) {
       throw HttpError.forbidden('Employee account inactive');
     }
+    await assertNotSecurityBlocked(employee.email, deviceInfo.ip);
 
     const audience = deviceInfo.audience ?? 'web';
     const result = await tokensService.rotateSession(oldId, payload.id, audience, deviceInfo);
@@ -164,6 +168,24 @@ class AuthEmployeeService {
       name: owner?.companyName || owner?.fullName || '',
       businessType: owner?.businessType ?? 'retail',
     };
+  }
+}
+
+/** Bloqueo de correo/dominio o IP aplicado también al login de empleados. */
+async function assertNotSecurityBlocked(email, ip) {
+  const [emailBlock, ipBlock] = await Promise.all([
+    blockedEmailService.findBlocking(email),
+    ip ? blockedIpService.findBlocking(ip) : Promise.resolve(null),
+  ]);
+  if (emailBlock) {
+    throw new HttpError(403, 'Account blocked by security policy', {
+      code: 'ACCOUNT_BLOCKED',
+    });
+  }
+  if (ipBlock) {
+    throw new HttpError(403, 'Access blocked by security policy', {
+      code: 'ACCESS_BLOCKED',
+    });
   }
 }
 

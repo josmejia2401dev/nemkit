@@ -6,6 +6,7 @@ const { blockedEmailService } = require('./blocked-email.service');
 const { blockedIpService } = require('./blocked-ip.service');
 const { getEffectiveSecurityConfig } = require('./security.config');
 const {
+  REGISTRATION_DECISION,
   REGISTRATION_DECISIONS,
   REGISTRATION_REASONS,
   REGISTRATION_REASON,
@@ -144,52 +145,159 @@ class RegistrationAuditService extends BaseService {
       { limit: ids.length },
     );
 
-    const result = { attempts: entries.length, emails: 0, domains: 0, ips: 0, skipped: 0 };
-    const seenEmails = new Set();
-    const seenDomains = new Set();
-    const seenIps = new Set();
-
-    const apply = async (service, data) => {
-      const created = await this.#tryBlock(service, data, userId);
-      if (created) return true;
-      result.skipped += 1;
-      return false;
+    const result = {
+      attempts: entries.length,
+      emails: 0,
+      domains: 0,
+      ips: 0,
+      skipped: 0,
+      blocked: 0,
     };
+    const cache = new Map();
 
     for (const entry of entries) {
+      const refs = [];
       const email = String(entry.email ?? '').trim().toLowerCase();
       const domain = emailDomain(email);
       const ip = String(entry.ip ?? '').trim();
       const cidr = includeSubnet && ip ? subnetKey(ip) : '';
 
-      if (blockEmail && email && !seenEmails.has(email)) {
-        seenEmails.add(email);
-        if (await apply(blockedEmailService, {
-          value: email, kind: 'email', reason: 'bot', notes,
-        })) result.emails += 1;
+      if (blockEmail && email) {
+        const ref = await this.#ensureBlock(
+          blockedEmailService,
+          cache,
+          `email:${email}`,
+          { value: email, kind: 'email', reason: 'bot', notes },
+          userId,
+          result,
+          'emails',
+        );
+        if (ref) refs.push(ref);
       }
-      if (blockEmail && domain && !seenDomains.has(domain)) {
-        seenDomains.add(domain);
-        if (await apply(blockedEmailService, {
-          value: domain, kind: 'domain', reason: 'bot', notes,
-        })) result.domains += 1;
+      if (blockEmail && domain) {
+        const ref = await this.#ensureBlock(
+          blockedEmailService,
+          cache,
+          `domain:${domain}`,
+          { value: domain, kind: 'domain', reason: 'bot', notes },
+          userId,
+          result,
+          'domains',
+        );
+        if (ref) refs.push(ref);
       }
       if (blockIp) {
         const value = cidr || ip;
-        if (value && !seenIps.has(value)) {
-          seenIps.add(value);
-          if (await apply(blockedIpService, {
-            value,
-            kind: cidr ? 'cidr' : 'ip',
-            reason: 'bot',
-            country: entry.country ?? null,
-            notes,
-          })) result.ips += 1;
+        if (value) {
+          const kind = cidr ? 'cidr' : 'ip';
+          const ref = await this.#ensureBlock(
+            blockedIpService,
+            cache,
+            `${kind}:${value}`,
+            { value, kind, reason: 'bot', country: entry.country ?? null, notes },
+            userId,
+            result,
+            'ips',
+          );
+          if (ref) refs.push(ref);
         }
       }
+
+      await this.updateById(entry.id, this.#blockedUpdate(entry, refs, notes, userId), userId);
+      result.blocked += 1;
     }
 
     return result;
+  }
+
+  /** Bloquea un único intento con el alcance elegido por el administrador. */
+  async blockOne(id, data = {}, userId = null) {
+    const current = await this.findById(id);
+    if (!current) throw HttpError.notFound(this.notFoundMessage);
+
+    const scope = data.scope;
+    const target = this.#scopeTarget(current, scope);
+    if (!target) {
+      throw HttpError.badRequest(`Attempt has no value for scope: ${scope}`);
+    }
+
+    const notes = String(data.notes ?? '').slice(0, 300);
+    const service = target.kind === 'email' || target.kind === 'domain'
+      ? blockedEmailService
+      : blockedIpService;
+    const cache = new Map();
+    const result = { emails: 0, domains: 0, ips: 0, skipped: 0 };
+    const counter = target.kind === 'email'
+      ? 'emails'
+      : target.kind === 'domain' ? 'domains' : 'ips';
+    const ref = await this.#ensureBlock(
+      service,
+      cache,
+      `${target.kind}:${target.value}`,
+      {
+        value: target.value,
+        kind: target.kind,
+        reason: data.reason ?? 'manual',
+        country: current.country ?? null,
+        notes,
+      },
+      userId,
+      result,
+      counter,
+    );
+
+    const attempt = await this.updateById(
+      id,
+      this.#blockedUpdate(current, ref ? [ref] : [], notes, userId),
+      userId,
+    );
+    return { attempt: withDefaults(attempt), block: ref, created: result[counter] === 1 };
+  }
+
+  /**
+   * Desbloquea un intento. Desactiva los bloqueos que originó y restaura la
+   * decisión original en todos los intentos que compartían esos bloqueos.
+   */
+  async unblockOne(id, userId = null) {
+    const current = await this.findById(id);
+    if (!current) throw HttpError.notFound(this.notFoundMessage);
+    if (!current.blocked) throw HttpError.badRequest('Attempt is not blocked');
+
+    const refs = Array.isArray(current.blockRefs) ? current.blockRefs : [];
+    const blockIds = [...new Set(refs.map((ref) => Number(ref.blockId)).filter(Number.isFinite))];
+
+    for (const ref of refs) {
+      const service = ref.kind === 'email' || ref.kind === 'domain'
+        ? blockedEmailService
+        : blockedIpService;
+      try {
+        await service.updateEntry(ref.blockId, { status: 'inactive' }, userId);
+      } catch (error) {
+        // Un bloqueo ya eliminado no debe impedir restaurar el intento.
+        if (error?.statusCode !== 404 && error?.status !== 404) throw error;
+      }
+    }
+
+    const linked = blockIds.length
+      ? await this.repository.find({ 'blockRefs.blockId': { $in: blockIds } }, { limit: 1000 })
+      : [current];
+
+    for (const attempt of linked) {
+      const remaining = (attempt.blockRefs ?? [])
+        .filter((ref) => !blockIds.includes(Number(ref.blockId)));
+      const update = remaining.length
+        ? {
+          blockRefs: remaining,
+          reasonCode: reasonCodeForRefs(remaining),
+          blocked: true,
+          blockedAt: attempt.blockedAt ?? new Date(),
+          blockedBy: attempt.blockedBy ?? userId,
+        }
+        : restoreUpdate(attempt);
+      await this.updateById(attempt.id, update, userId);
+    }
+
+    return this.getDetail(id);
   }
 
   /**
@@ -235,7 +343,10 @@ class RegistrationAuditService extends BaseService {
     ] = await Promise.all([
       this.countDocuments({ createdAt: { $gte: today } }),
       this.countDocuments({ createdAt: { $gte: today }, decision: 'allowed' }),
-      this.countDocuments({ createdAt: { $gte: today }, decision: 'rejected' }),
+      this.countDocuments({
+        createdAt: { $gte: today },
+        decision: { $in: ['rejected', 'blocked'] },
+      }),
       this.countDocuments({ reviewStatus: REVIEW_STATUS.PENDING, decision: 'rejected' }),
       this.countDocuments({ createdAt: { $gte: today }, 'signals.0': { $exists: true } }),
       this.repository.topReasons(today),
@@ -315,15 +426,67 @@ class RegistrationAuditService extends BaseService {
     return { retentionDays, cutoff };
   }
 
-  /** Intenta crear un bloqueo; un 409 (ya existe) cuenta como omitido. */
-  async #tryBlock(service, data, userId) {
-    try {
-      await service.createEntry(data, userId);
-      return 1;
-    } catch (error) {
-      if (error?.statusCode === 409 || error?.status === 409) return 0;
-      throw error;
+  /** Alcance solicitado por el panel a partir de los datos del intento. */
+  #scopeTarget(entry, scope) {
+    const email = String(entry.email ?? '').trim().toLowerCase();
+    const ip = String(entry.ip ?? '').trim();
+    const subnet = String(entry.subnet ?? '').trim() || (ip ? subnetKey(ip) : '');
+
+    if (scope === 'email' && email) return { kind: 'email', value: email };
+    if (scope === 'domain') {
+      const domain = entry.emailDomain || emailDomain(email);
+      return domain ? { kind: 'domain', value: domain } : null;
     }
+    if (scope === 'ip' && ip) return { kind: 'ip', value: ip };
+    if ((scope === 'subnet' || scope === 'cidr') && subnet) {
+      return { kind: 'cidr', value: subnet };
+    }
+    return null;
+  }
+
+  /**
+   * Devuelve la referencia al bloqueo activo, creándolo si hace falta. Un 409
+   * significa que otro intento del lote ya lo creó: se reutiliza para que la
+   * fila quede marcada como bloqueada aunque el valor ya existiera.
+   */
+  async #ensureBlock(service, cache, key, data, userId, result, counter) {
+    if (cache.has(key)) return cache.get(key);
+
+    try {
+      const created = await service.createEntry(data, userId);
+      result[counter] += 1;
+      const ref = { kind: data.kind, blockId: created.id, value: created.value };
+      cache.set(key, ref);
+      return ref;
+    } catch (error) {
+      if (error?.statusCode !== 409 && error?.status !== 409) throw error;
+      const existing = await service.findActive(data.kind, data.value);
+      if (!existing) throw error;
+      result.skipped += 1;
+      const ref = { kind: existing.kind, blockId: existing.id, value: existing.value };
+      cache.set(key, ref);
+      return ref;
+    }
+  }
+
+  #blockedUpdate(entry, nextRefs, notes, userId) {
+    const refs = mergeRefs(entry.blockRefs, nextRefs);
+    const alreadyBlocked = entry.decision === 'blocked';
+    return {
+      decision: 'blocked',
+      reasonCode: reasonCodeForRefs(refs),
+      blocked: true,
+      blockedAt: new Date(),
+      blockedBy: userId,
+      blockNotes: notes,
+      blockRefs: refs,
+      previousDecision: alreadyBlocked
+        ? entry.previousDecision ?? null
+        : entry.decision ?? null,
+      previousReasonCode: alreadyBlocked
+        ? entry.previousReasonCode ?? null
+        : entry.reasonCode ?? null,
+    };
   }
 
   #parseDate(value, field) {
@@ -341,6 +504,39 @@ function normalizeIds(ids) {
   return unique;
 }
 
+/** Une referencias sin duplicar el mismo bloqueo. */
+function mergeRefs(current, next) {
+  const merged = new Map();
+  for (const ref of [...(Array.isArray(current) ? current : []), ...(next ?? [])]) {
+    if (ref?.blockId != null) merged.set(Number(ref.blockId), ref);
+  }
+  return [...merged.values()];
+}
+
+/** Motivo visible según los indicadores que quedaron bloqueados. */
+function reasonCodeForRefs(refs) {
+  if (refs.some((ref) => ref.kind === 'email')) return REGISTRATION_REASON.EMAIL_BLOCKED;
+  if (refs.some((ref) => ref.kind === 'domain')) return REGISTRATION_REASON.DOMAIN_BLOCKED;
+  return REGISTRATION_REASON.IP_BLOCKED;
+}
+
+/** Restaura la decisión previa al bloqueo administrativo. */
+function restoreUpdate(attempt) {
+  return {
+    decision: attempt.previousDecision && attempt.previousDecision !== 'blocked'
+      ? attempt.previousDecision
+      : REGISTRATION_DECISION.REJECTED,
+    reasonCode: attempt.previousReasonCode ?? REGISTRATION_REASON.REGISTRATION_FAILED,
+    blocked: false,
+    blockedAt: null,
+    blockedBy: null,
+    blockNotes: '',
+    blockRefs: [],
+    previousDecision: null,
+    previousReasonCode: null,
+  };
+}
+
 /** Rellena los campos nuevos en documentos anteriores al flujo de revisión. */
 function withDefaults(row) {
   return {
@@ -348,6 +544,9 @@ function withDefaults(row) {
     reviewStatus: row.reviewStatus ?? REVIEW_STATUS.PENDING,
     reviewNotes: row.reviewNotes ?? '',
     signals: Array.isArray(row.signals) ? row.signals : [],
+    blocked: row.blocked === true || row.decision === 'blocked',
+    blockNotes: row.blockNotes ?? '',
+    blockRefs: Array.isArray(row.blockRefs) ? row.blockRefs : [],
   };
 }
 

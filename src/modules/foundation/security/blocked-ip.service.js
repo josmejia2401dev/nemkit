@@ -48,19 +48,27 @@ class BlockedIpService extends BaseService {
 
   async createEntry(data, userId) {
     const prepared = this.#prepare(data);
-    const existing = await this.repository.findOne({
-      value: prepared.value,
-      recordStatus: RECORD_STATUS.ACTIVE,
-      status: BLOCK_STATUS.ACTIVE,
-    });
+    const existing = await this.findActive(prepared.kind, prepared.value);
     if (existing) throw HttpError.conflict('This value is already blocked');
     return this.create({
       ...prepared,
       reason: data.reason,
+      status: data.status ?? BLOCK_STATUS.ACTIVE,
       country: data.country ? String(data.country).toUpperCase().slice(0, 2) : null,
       notes: String(data.notes ?? '').slice(0, 500),
       expiresAt: this.#parseExpiration(data.expiresAt),
     }, userId);
+  }
+
+  /** Bloqueo activo vigente para un valor ya normalizado. */
+  async findActive(kind, value) {
+    return this.repository.findOne({
+      kind,
+      value,
+      recordStatus: RECORD_STATUS.ACTIVE,
+      status: BLOCK_STATUS.ACTIVE,
+      $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
+    });
   }
 
   async updateEntry(id, data, userId) {

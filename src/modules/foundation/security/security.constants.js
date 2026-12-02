@@ -48,6 +48,9 @@ const BLOCK_REASONS = Object.freeze(Object.values(BLOCK_REASON));
 const REGISTRATION_DECISION = Object.freeze({
   ALLOWED: 'allowed',
   REJECTED: 'rejected',
+  // Un intento vigente puede bloquearse después del registro. La decisión
+  // original se conserva en `previousDecision` para poder desbloquearlo.
+  BLOCKED: 'blocked',
 });
 
 const REGISTRATION_DECISIONS = Object.freeze(Object.values(REGISTRATION_DECISION));
@@ -131,6 +134,8 @@ const ADMIN_ACTION = Object.freeze({
   BLOCKED_IP_UPDATE: 'blocked_ip.update',
   BLOCKED_IP_DELETE: 'blocked_ip.delete',
   ATTEMPT_REVIEW: 'attempt.review',
+  ATTEMPT_BLOCK: 'attempt.block',
+  ATTEMPT_UNBLOCK: 'attempt.unblock',
   EXCEPTION_CREATE: 'exception.create',
   EXCEPTION_UPDATE: 'exception.update',
   EXCEPTION_DELETE: 'exception.delete',

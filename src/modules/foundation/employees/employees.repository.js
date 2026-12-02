@@ -17,6 +17,17 @@ class EmployeesRepository extends MongoRepository {
     return this.normalizeOutput(await query);
   }
 
+  /** Empleados afectados por un bloqueo de correo o dominio. */
+  async findByEmailOrDomain({ email = null, domain = null } = {}) {
+    const filter = email
+      ? { email }
+      : { email: { $regex: `@(?:[a-z0-9-]+\\.)*${escapeRegExp(domain)}$`, $options: 'i' } };
+    const docs = await this._applyTimeout(
+      this.model.find({ ...filter, ...this._baseFilter() }).select('_id email').lean(),
+    );
+    return docs.map((doc) => this.normalizeOutput(doc));
+  }
+
   async findByIdWithPassword(id) {
     const doc = await this.model.findOne({ _id: id, ...this._baseFilter() }).select('+passwordHash');
     return this.normalizeOutput(doc);
@@ -151,6 +162,11 @@ class EmployeesRepository extends MongoRepository {
         byRole: result?.byRole ?? [],
       }));
   }
+}
+
+/** Escapa un literal para usarlo dentro de una expresión regular. */
+function escapeRegExp(value) {
+  return String(value ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 module.exports = { EmployeesRepository };

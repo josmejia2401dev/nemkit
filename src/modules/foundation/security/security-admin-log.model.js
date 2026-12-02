@@ -8,6 +8,9 @@ const { mongoose, applyPlatformSchema } = require('../internal');
  */
 const SecurityAdminLogSchema = applyPlatformSchema({
   actorId: { type: Number, required: true, index: true },
+  // Identidad legible al momento del cambio; el id sigue siendo la referencia.
+  actorEmail: { type: String, trim: true, lowercase: true, default: null, maxlength: 254 },
+  actorName: { type: String, trim: true, default: null, maxlength: 100 },
   action: { type: String, required: true, trim: true, maxlength: 64, index: true },
   entity: { type: String, required: true, trim: true, maxlength: 48, index: true },
   entityId: { type: Number, default: null, index: true },

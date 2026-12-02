@@ -15,6 +15,8 @@ const {
   sendVerificationEmail,
 } = require('../auth-otp/otp.service');
 const { registrationSecurity } = require('../security/registration-security.service');
+const { blockedEmailService } = require('../security/blocked-email.service');
+const { blockedIpService } = require('../security/blocked-ip.service');
 const { legalService } = require('../legal/legal.service');
 
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -106,6 +108,7 @@ class AuthService {
     const user = await usersService.findByEmail(email);
     if (!user) throw HttpError.unauthorized('Invalid credentials');
     if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
+    await assertNotSecurityBlocked(user.email, deviceInfo.ip);
 
     if (user.security?.lockedUntil && new Date(user.security.lockedUntil) > new Date()) {
       const min = Math.ceil((new Date(user.security.lockedUntil) - new Date()) / 60000);
@@ -156,6 +159,7 @@ class AuthService {
 
     const user = await usersService.getById(payload.id);
     if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
+    await assertNotSecurityBlocked(user.email, deviceInfo.ip);
     if (isEmailVerificationEnabled() && user.emailVerified !== true) {
       throw new HttpError(403, 'Email is not verified', {
         code: 'EMAIL_NOT_VERIFIED',
@@ -247,6 +251,7 @@ class AuthService {
     if (!user) {
       throw new HttpError(400, 'Invalid verification code', { code: 'OTP_INVALID' });
     }
+    await assertNotSecurityBlocked(user.email, deviceInfo.ip);
     if (user.emailVerified === true) {
       throw new HttpError(409, 'Email already verified', { code: 'EMAIL_ALREADY_VERIFIED' });
     }
@@ -405,6 +410,27 @@ class AuthService {
       logoUrl: owner?.companyLogoUrl ?? '',
       whatsapp: owner?.companyWhatsapp ?? '',
     };
+  }
+}
+
+/**
+ * Un correo/dominio o una IP en las listas negras impide autenticarse. Se
+ * consulta también en refresh para cortar sesiones emitidas antes del bloqueo.
+ */
+async function assertNotSecurityBlocked(email, ip) {
+  const [emailBlock, ipBlock] = await Promise.all([
+    blockedEmailService.findBlocking(email),
+    ip ? blockedIpService.findBlocking(ip) : Promise.resolve(null),
+  ]);
+  if (emailBlock) {
+    throw new HttpError(403, 'Account blocked by security policy', {
+      code: 'ACCOUNT_BLOCKED',
+    });
+  }
+  if (ipBlock) {
+    throw new HttpError(403, 'Access blocked by security policy', {
+      code: 'ACCESS_BLOCKED',
+    });
   }
 }
 

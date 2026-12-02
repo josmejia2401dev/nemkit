@@ -21,7 +21,7 @@ function read(name, fallback = undefined) {
  * actúan cuando se configuran explícitamente.
  */
 function getSecurityConfig() {
-  const allowedCountries = toList(read('SECURITY_ALLOWED_COUNTRIES', ''))
+  const allowedCountries = toList(read('SECURITY_ALLOWED_COUNTRIES', 'CO'))
     .map((country) => country.toUpperCase())
     .filter((country) => /^[A-Z]{2}$/.test(country));
   const turnstileSecret = String(read('TURNSTILE_SECRET_KEY', '')).trim();

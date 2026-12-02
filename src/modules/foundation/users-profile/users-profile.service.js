@@ -13,6 +13,8 @@ class ProfileService {
       roles: user.roles,
       companyName: user.companyName ?? '',
       businessType: user.businessType ?? 'retail',
+      logoUrl: user.companyLogoUrl ?? '',
+      whatsapp: user.companyWhatsapp ?? '',
       security: {
         loginAttempts: user.security?.loginAttempts ?? 0,
         lastLockedAt: user.security?.lastLockedAt ?? null,
@@ -27,12 +29,23 @@ class ProfileService {
 
   async update(userId, data) {
     try {
-      const user = await usersService.updateById(userId, data, userId);
+      const update = { ...data };
+      if (Object.prototype.hasOwnProperty.call(update, 'logoUrl')) {
+        update.companyLogoUrl = update.logoUrl;
+        delete update.logoUrl;
+      }
+      if (Object.prototype.hasOwnProperty.call(update, 'whatsapp')) {
+        update.companyWhatsapp = update.whatsapp;
+        delete update.whatsapp;
+      }
+      const user = await usersService.updateById(userId, update, userId);
       return {
         fullName: user.fullName,
         email: user.email,
         companyName: user.companyName ?? '',
         businessType: user.businessType ?? 'retail',
+        logoUrl: user.companyLogoUrl ?? '',
+        whatsapp: user.companyWhatsapp ?? '',
       };
     } catch (error) {
       if (error?.code === 11000) throw HttpError.conflict('Email already registered');

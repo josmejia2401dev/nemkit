@@ -16,6 +16,9 @@ const UserSchema = applyPlatformSchema({
   companyName:  { type: String, trim: true, default: '', maxlength: 100 },
   // Tipo de negocio del dueño: activa funciones específicas (p. ej. cocina).
   businessType: { type: String, enum: getBusinessTypes(), default: 'retail' },
+  // Marca de la empresa: logo (data URL acotada) y WhatsApp para el catálogo.
+  companyLogoUrl: { type: String, trim: true, default: '', maxlength: 300000 },
+  companyWhatsapp: { type: String, trim: true, default: '', maxlength: 20 },
   // Referencia al plan. Precio y límites se resuelven siempre desde
   // `limits.constants.js`; aquí solo se guarda el código del plan.
   limitUsage: {

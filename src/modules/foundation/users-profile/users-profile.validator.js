@@ -11,6 +11,8 @@ const profileSchema = createValidator({
   // Datos del negocio (empresa): se editan desde el propio perfil del dueño.
   companyName: { type: 'string', trim: true, maxLength: 100 },
   businessType: { type: 'string', enum: ['retail', 'restaurant'] },
+  logoUrl: { type: 'string', trim: true, maxLength: 300000 },
+  whatsapp: { type: 'string', trim: true, maxLength: 20 },
 });
 
 const passwordSchema = createValidator({

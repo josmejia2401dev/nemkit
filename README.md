@@ -38,6 +38,11 @@ nemkit/src/modules/
 └── validators/     → Validador schema-based (sin express-validator)
 ```
 
+## Marca de empresa y registro
+
+- El dueño de la cuenta puede guardar `companyLogoUrl` (data URL acotada) y `companyWhatsapp` desde el perfil. Ambos se devuelven en `company` al iniciar sesión y en `GET /foundation/users/profile`.
+- El registro público usa `SECURITY_ALLOWED_COUNTRIES=CO` por defecto: solo Colombia puede registrarse mientras no se configure otra lista o una regla de país en el panel de seguridad. `SECURITY_GEO_UNKNOWN_ACTION` sigue siendo `reject` por defecto.
+
 ## Foundation
 
 `nemkit` incluye un foundation transversal listo para montar en cualquier API.

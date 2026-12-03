@@ -7,7 +7,7 @@ const {
   PLANS,
   DEFAULT_PLAN,
   LIMIT_LABELS,
-} = require('./limits.constants');
+} = require('../foundation.constants');
 const { getCounters, getPlans } = require('../context');
 const User = require('../users/users.model');
 

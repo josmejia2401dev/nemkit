@@ -8,7 +8,7 @@ const { usersService } = require('../users/users.service');
 const { tokensService } = require('../tokens/tokens.service');
 const { blockedEmailService } = require('../security/blocked-email.service');
 const { blockedIpService } = require('../security/blocked-ip.service');
-const { EMPLOYEE_ROLE_TO_USER_ROLES, EMPLOYEE_STATUS } = require('../employees/employees.constants');
+const { EMPLOYEE_ROLE_TO_USER_ROLES, EMPLOYEE_STATUS } = require('../foundation.constants');
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;

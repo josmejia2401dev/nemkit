@@ -2,11 +2,11 @@
 
 const { express } = require('../internal');
 const { requireSuperAdmin } = require('../middlewares/sys.middleware');
-const sysOverviewRoutes = require('../sys-overview/sys-overview.routes');
-const sysUsersRoutes = require('../sys-users/sys-users.routes');
-const sysCompaniesRoutes = require('../sys-companies/sys-companies.routes');
-const sysEmployeesRoutes = require('../sys-employees/sys-employees.routes');
-const securityRoutes = require('../security/security.routes');
+const sysOverviewRoutes = require('../sys-overview/sys-overview.route');
+const sysUsersRoutes = require('../sys-users/sys-users.route');
+const sysCompaniesRoutes = require('../sys-companies/sys-companies.route');
+const sysEmployeesRoutes = require('../sys-employees/sys-employees.route');
+const securityRoutes = require('../security/security.route');
 
 const router = express.Router();
 

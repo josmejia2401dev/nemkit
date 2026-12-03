@@ -1,13 +1,18 @@
 'use strict';
 
 const { mongoose, applyPlatformSchema } = require('../internal');
-const { FEEDBACK_TYPE, FEEDBACK_TYPES, FEEDBACK_STATUS, FEEDBACK_STATUSES } = require('./feedback.constants');
 
 /**
  * Reporte transversal de bugs/hallazgos/sugerencias. Lo crea cualquier usuario
  * autenticado y lo revisa el super admin (global, no acotado por empresa). Por
  * eso guarda un snapshot de quién reportó y desde qué empresa (empresa).
  */
+
+const FEEDBACK_TYPE = Object.freeze({ BUG: 'bug', SUGGESTION: 'suggestion', OTHER: 'other' });
+const FEEDBACK_STATUS = Object.freeze({ OPEN: 'open', REVIEWED: 'reviewed', RESOLVED: 'resolved' });
+const FEEDBACK_TYPES = Object.freeze(Object.values(FEEDBACK_TYPE));
+const FEEDBACK_STATUSES = Object.freeze(Object.values(FEEDBACK_STATUS));
+
 const FeedbackSchema = applyPlatformSchema({
   // Autor del reporte (usuario que inició sesión).
   userId: { type: Number, required: true, index: true },
@@ -24,4 +29,6 @@ const FeedbackSchema = applyPlatformSchema({
 
 FeedbackSchema.index({ status: 1, createdAt: -1 });
 
-module.exports = mongoose.model('foundation_feedback', FeedbackSchema, 'foundation_feedback');
+const Feedback = mongoose.model('foundation_feedback', FeedbackSchema, 'foundation_feedback');
+
+module.exports = { Feedback, FEEDBACK_TYPE, FEEDBACK_TYPES, FEEDBACK_STATUS, FEEDBACK_STATUSES };

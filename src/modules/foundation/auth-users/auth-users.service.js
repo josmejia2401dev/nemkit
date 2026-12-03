@@ -2,7 +2,7 @@
 
 const crypto = require('crypto');
 const { HttpError, hashPassword, comparePassword } = require('../internal');
-const { ACCOUNT_TYPE } = require('../users/users.constants');
+const { ACCOUNT_TYPE } = require('../foundation.constants');
 const { getEnv, getLogger, getJwtManager, isEmailVerificationEnabled } = require('../context');
 const { usersService } = require('../users/users.service');
 const { tokensService } = require('../tokens/tokens.service');

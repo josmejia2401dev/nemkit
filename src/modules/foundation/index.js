@@ -7,8 +7,8 @@ const {
   PLANS,
   DEFAULT_PLAN,
   LIMIT_LABELS,
-} = require('./limits/limits.constants');
-const { ACCOUNT_TYPE, ACCOUNT_TYPES } = require('./users/users.constants');
+} = require('./foundation.constants');
+const { ACCOUNT_TYPE, ACCOUNT_TYPES } = require('./foundation.constants');
 const { paginationOptions, escapeRegex } = require('./query.utils');
 
 const constants = Object.freeze({
@@ -38,6 +38,9 @@ function createFoundation(options = {}) {
     User: require('./users/users.model'),
     Token: require('./tokens/tokens.model'),
     Employee: require('./employees/employees.model'),
+    Customer: require('./customers/customers.model'),
+    Supplier: require('./suppliers/suppliers.model'),
+    CashWithdrawal: require('./cash-withdrawals/cash-withdrawals.model'),
     Feedback: require('./feedback/feedback.model'),
     BlockedEmail: require('./security/blocked-email.model'),
     BlockedIp: require('./security/blocked-ip.model'),
@@ -52,6 +55,10 @@ function createFoundation(options = {}) {
   const services = {
     users: require('./users/users.service').usersService,
     employees: require('./employees/employees.service').employeesService,
+    customers: require('./customers/customers.service').customersService,
+    suppliers: require('./suppliers/suppliers.service').suppliersService,
+    contacts: require('./contacts/contacts.service').contactsService,
+    cashWithdrawals: require('./cash-withdrawals/cash-withdrawals.service').cashWithdrawalsService,
     tokens: require('./tokens/tokens.service').tokensService,
     limits: require('./limits/limits.service').limitsService,
     feedback: require('./feedback/feedback.service').feedbackService,

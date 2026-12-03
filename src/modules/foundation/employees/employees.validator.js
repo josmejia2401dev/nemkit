@@ -1,7 +1,7 @@
 'use strict';
 
 const { createValidator, HttpError } = require('../internal');
-const { EMPLOYEE_ROLES, EMPLOYEE_STATUSES, DOCUMENT_TYPES } = require('./employees.constants');
+const { EMPLOYEE_ROLES, EMPLOYEE_STATUSES, DOCUMENT_TYPES } = require('../foundation.constants');
 const EMPLOYEE_LIST_STATUSES = [...EMPLOYEE_STATUSES, 'all'];
 
 const fields = {

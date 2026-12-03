@@ -2,7 +2,7 @@
 
 const { usersService } = require('../users/users.service');
 const { paginationOptions } = require('../query.utils');
-const { presentPlatformUser } = require('../users/users.presenter');
+const { presentPlatformUser } = require('../users/users.service');
 const { remembered, queryHash } = require('../runtime-cache');
 
 class PlatformUsersService {

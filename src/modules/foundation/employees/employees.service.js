@@ -11,7 +11,7 @@ const {
   EMPLOYEE_ROLES,
   EMPLOYEE_STATUS,
   EMPLOYEE_STATUSES,
-} = require('./employees.constants');
+} = require('../foundation.constants');
 
 const UPDATABLE_FIELDS = Object.freeze([
   'name', 'documentType', 'documentNumber', 'phone', 'role', 'hireDate', 'status', 'photo',
@@ -272,4 +272,27 @@ class EmployeesService extends BaseService {
   updateLoginSecurity(id, data) { return this.repository.updateLoginSecurity(id, data); }
 }
 
-module.exports = { EmployeesService, employeesService: new EmployeesService() };
+
+/** Presenta un empleado con la forma pública usada por plataforma. */
+function presentEmployee(employee, companyName = '', businessType = 'retail') {
+  return {
+    id: employee.id ?? employee._id,
+    fullName: employee.name,
+    email: employee.email,
+    roles: [String(employee.role ?? '').toUpperCase()],
+    phone: employee.phone ?? '',
+    documentType: employee.documentType ?? '',
+    documentNumber: employee.documentNumber ?? '',
+    role: employee.role,
+    isOwner: false,
+    isEmployee: true,
+    status: employee.status,
+    recordStatus: employee.recordStatus,
+    userId: employee.userId,
+    companyName: companyName || `Empresa #${employee.userId}`,
+    businessType,
+    createdAt: employee.createdAt,
+  };
+}
+
+module.exports = { EmployeesService, employeesService: new EmployeesService(), presentEmployee };

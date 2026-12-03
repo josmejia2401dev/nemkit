@@ -2,7 +2,7 @@
 
 const { usersService } = require('../users/users.service');
 const { feedbackService } = require('../feedback/feedback.service');
-const { FEEDBACK_STATUS } = require('../feedback/feedback.constants');
+const { FEEDBACK_STATUS } = require('../feedback/feedback.model');
 const { employeesService } = require('../employees/employees.service');
 const { getMetrics } = require('../context');
 const { remembered } = require('../runtime-cache');

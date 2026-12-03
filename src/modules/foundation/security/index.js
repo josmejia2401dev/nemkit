@@ -24,5 +24,5 @@ module.exports = {
   registrationSecurity: require('./registration-security.service').registrationSecurity,
   rateLimitService: require('./rate-limit.service').rateLimitService,
   turnstileService: require('./turnstile.service').turnstileService,
-  securityRoutes: require('./security.routes'),
+  securityRoutes: require('./security.route'),
 };

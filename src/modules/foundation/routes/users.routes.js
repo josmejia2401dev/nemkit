@@ -5,8 +5,8 @@ const {
   requireCompanyAdmin,
   requireCompanyOrSuperAdmin,
 } = require('../middlewares/users.middleware');
-const usersProfileRoutes = require('../users-profile/users-profile.routes');
-const employeesRoutes = require('../employees/employees.routes');
+const usersProfileRoutes = require('../users-profile/users-profile.route');
+const employeesRoutes = require('../employees/employees.route');
 
 const router = express.Router();
 

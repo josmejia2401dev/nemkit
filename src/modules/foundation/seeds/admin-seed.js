@@ -3,7 +3,7 @@
 const { hashPassword, UniqueNumberUtil } = require('../internal');
 const User = require('../users/users.model');
 const { getEnv, getLogger } = require('../context');
-const { ACCOUNT_TYPE } = require('../users/users.constants');
+const { ACCOUNT_TYPE } = require('../foundation.constants');
 
 /**
  * Seed del super administrador de plataforma al arranque.

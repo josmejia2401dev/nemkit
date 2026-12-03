@@ -7,7 +7,7 @@ const {
   EMPLOYEE_STATUS,
   DOCUMENT_TYPES,
   DOCUMENT_TYPE,
-} = require('./employees.constants');
+} = require('../foundation.constants');
 
 /**
  * Empleado CON autenticación propia. Vive en su colección (separada de `users`,

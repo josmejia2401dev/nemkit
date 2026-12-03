@@ -2,7 +2,7 @@
 
 const { BaseService, HttpError, UniqueNumberUtil } = require('../internal');
 const { FeedbackRepository } = require('./feedback.repository');
-const { FEEDBACK_TYPES, FEEDBACK_STATUSES, FEEDBACK_STATUS } = require('./feedback.constants');
+const { FEEDBACK_TYPES, FEEDBACK_STATUSES, FEEDBACK_STATUS } = require('./feedback.model');
 
 class FeedbackService extends BaseService {
   constructor() {

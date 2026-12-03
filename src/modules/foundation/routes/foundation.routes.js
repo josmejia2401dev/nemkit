@@ -3,19 +3,22 @@
 const { express, RequestContext } = require('../internal');
 const { authenticate } = require('../middlewares/auth.middleware');
 const authRoutes = require('./auth.routes');
-const legalRoutes = require('../legal/legal.routes');
-const legalConsentRoutes = require('../legal/legal-consent.routes');
-const feedbackRoutes = require('../feedback/feedback.routes');
+const legalRoute = require('../legal/legal.route');
+const feedbackRoutes = require('../feedback/feedback.route');
 const sysRoutes = require('./sys.routes');
 const usersRoutes = require('./users.routes');
 const employeesRoutes = require('./employees.routes');
-const limitsRoutes = require('../limits/limits.routes');
+const customersRoute = require('../customers/customers.route');
+const suppliersRoute = require('../suppliers/suppliers.route');
+const contactsRoute = require('../contacts/contacts.route');
+const cashWithdrawalsRoute = require('../cash-withdrawals/cash-withdrawals.route');
+const limitsRoutes = require('../limits/limits.route');
 
 const router = express.Router();
 
 router.use('/auth', authRoutes);
 // Documentos legales públicos: se leen antes de registrarse.
-router.use('/legal', legalRoutes);
+router.use('/legal', legalRoute.publicRouter);
 
 router.use(authenticate);
 router.use((req, _res, next) => {
@@ -23,11 +26,15 @@ router.use((req, _res, next) => {
   next();
 });
 
-router.use('/legal', legalConsentRoutes);
+router.use('/legal', legalRoute.authenticatedRouter);
 router.use('/feedback', feedbackRoutes);
 router.use('/sys', sysRoutes);
 router.use('/limits', limitsRoutes);
 router.use('/users', usersRoutes);
 router.use('/employees', employeesRoutes);
+router.use('/customers', customersRoute);
+router.use('/suppliers', suppliersRoute);
+router.use('/contacts', contactsRoute);
+router.use('/cash-withdrawals', cashWithdrawalsRoute);
 
 module.exports = router;

@@ -2,7 +2,7 @@
 
 const { MongoRepository, RECORD_STATUS } = require('../internal');
 const User = require('./users.model');
-const { ACCOUNT_TYPE } = require('./users.constants');
+const { ACCOUNT_TYPE } = require('../foundation.constants');
 const { applyMongoTimeout } = require('../../data/mongo-query');
 
 class UsersRepository extends MongoRepository {

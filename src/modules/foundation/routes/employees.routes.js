@@ -2,7 +2,7 @@
 
 const { express } = require('../internal');
 const { requireEmployee } = require('../middlewares/employees.middleware');
-const employeesProfileRoutes = require('../employees-profile/employees-profile.routes');
+const employeesProfileRoutes = require('../employees-profile/employees-profile.route');
 
 const router = express.Router();
 

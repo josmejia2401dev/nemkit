@@ -1,7 +1,7 @@
 'use strict';
 
 const { createValidator } = require('../internal');
-const { FEEDBACK_TYPES, FEEDBACK_STATUSES } = require('./feedback.constants');
+const { FEEDBACK_TYPES, FEEDBACK_STATUSES } = require('./feedback.model');
 
 const feedbackCreateSchema = createValidator({
   title: { type: 'string', required: true, trim: true, minLength: 3, maxLength: 100 },

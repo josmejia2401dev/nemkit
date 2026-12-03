@@ -3,7 +3,7 @@
 const { employeesService } = require('../employees/employees.service');
 const { usersService } = require('../users/users.service');
 const { paginationOptions } = require('../query.utils');
-const { presentEmployee } = require('../employees/employees.presenter');
+const { presentEmployee } = require('../employees/employees.service');
 const { remembered, queryHash } = require('../runtime-cache');
 
 class PlatformEmployeesService {

@@ -2,8 +2,8 @@
 
 const { mongoose, applyPlatformSchema, RECORD_STATUS } = require('../internal');
 const { getRoles, getBusinessTypes } = require('../context');
-const { ACCOUNT_TYPES } = require('./users.constants');
-const { DEFAULT_PLAN } = require('../limits/limits.constants');
+const { ACCOUNT_TYPES } = require('../foundation.constants');
+const { DEFAULT_PLAN } = require('../foundation.constants');
 
 const UserSchema = applyPlatformSchema({
   fullName:     { type: String, required: true, trim: true, maxlength: 100 },

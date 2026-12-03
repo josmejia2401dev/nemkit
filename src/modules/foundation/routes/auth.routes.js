@@ -1,8 +1,8 @@
 'use strict';
 
 const { express } = require('../internal');
-const authUsersRoutes = require('../auth-users/auth-users.routes');
-const authEmployeesRoutes = require('../auth-employees/auth-employees.routes');
+const authUsersRoutes = require('../auth-users/auth-users.route');
+const authEmployeesRoutes = require('../auth-employees/auth-employees.route');
 
 const router = express.Router();
 

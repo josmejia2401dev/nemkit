@@ -1,7 +1,7 @@
 'use strict';
 
 const { createValidator, RECORD_STATUS } = require('../internal');
-const { EMPLOYEE_ROLES, EMPLOYEE_STATUSES } = require('../employees/employees.constants');
+const { EMPLOYEE_ROLES, EMPLOYEE_STATUSES } = require('../foundation.constants');
 
 const isInteger = (value, field) => (
   Number.isSafeInteger(value) ? null : `${field} must be an integer`

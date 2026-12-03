@@ -1,7 +1,7 @@
 'use strict';
 
 const { MongoRepository } = require('../internal');
-const Feedback = require('./feedback.model');
+const { Feedback } = require('./feedback.model');
 
 class FeedbackRepository extends MongoRepository {
   constructor() {

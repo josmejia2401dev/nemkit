@@ -143,8 +143,17 @@ const TERMS_DOCUMENT = {
       ],
     },
     {
+      id: 'facturacion-electronica',
+      title: '10. Facturación y comprobantes',
+      paragraphs: [
+        'NemKit no emite facturas electrónicas ni actúa como proveedor tecnológico de facturación electrónica. Los comprobantes de venta, recibos y reportes que genera la plataforma son documentos internos de control y soporte de la operación, y no sustituyen la factura electrónica de venta ni ningún otro documento exigido por la autoridad tributaria.',
+        'El usuario es el único responsable de emitir, validar y conservar las facturas electrónicas y los demás documentos tributarios que correspondan a sus operaciones, así como de cumplir sus obligaciones de facturación, contabilidad y reporte ante la DIAN y cualquier otra autoridad competente. Si el usuario requiere factura electrónica, debe gestionarla por su cuenta con un proveedor autorizado o con los medios que la ley exija, de forma independiente a NemKit.',
+        'NemKit no asume responsabilidad por sanciones, requerimientos, rechazos o perjuicios derivados de la falta de facturación electrónica o del incumplimiento de las obligaciones tributarias del usuario.',
+      ],
+    },
+    {
       id: 'seguridad',
-      title: '10. Seguridad',
+      title: '11. Seguridad',
       paragraphs: [
         'NemKit implementa medidas razonables de seguridad, técnicas y organizacionales, para proteger la información almacenada. Sin embargo, ningún sistema informático es completamente seguro. Por lo tanto, NemKit no garantiza la ausencia absoluta de:',
       ],
@@ -159,7 +168,7 @@ const TERMS_DOCUMENT = {
     },
     {
       id: 'propiedad-intelectual',
-      title: '11. Propiedad intelectual',
+      title: '12. Propiedad intelectual',
       paragraphs: [
         'Todos los elementos que conforman NemKit, incluyendo código fuente, logotipos, marca, diseño, interfaces, documentación y contenido propio, son propiedad de sus respectivos titulares y se encuentran protegidos por las normas de propiedad intelectual aplicables.',
         'Se otorga al usuario una licencia limitada, revocable, no exclusiva e intransferible para usar la plataforma conforme a estos Términos. La licencia no transfiere la titularidad de los derechos.',
@@ -172,7 +181,7 @@ const TERMS_DOCUMENT = {
     },
     {
       id: 'datos-personales',
-      title: '12. Datos personales',
+      title: '13. Datos personales',
       paragraphs: [
         'El tratamiento de datos personales se rige por la Política de Tratamiento de Datos Personales de NemKit, que forma parte integral de estos Términos y Condiciones.',
         'La aceptación de los Términos y de la Política es obligatoria para crear una cuenta. Las comunicaciones comerciales son opcionales y se autorizan de forma separada e independiente.',
@@ -180,7 +189,7 @@ const TERMS_DOCUMENT = {
     },
     {
       id: 'modificaciones',
-      title: '13. Modificaciones de los Términos',
+      title: '14. Modificaciones de los Términos',
       paragraphs: [
         'NemKit podrá actualizar, modificar o reemplazar estos Términos y Condiciones en cualquier momento, total o parcialmente, sin previo aviso.',
         'La versión publicada en la plataforma, con su fecha de actualización y número de versión, será considerada la versión vigente y reemplaza cualquier versión anterior.',
@@ -189,7 +198,7 @@ const TERMS_DOCUMENT = {
     },
     {
       id: 'terminacion',
-      title: '14. Terminación y suspensión de cuentas',
+      title: '15. Terminación y suspensión de cuentas',
       paragraphs: [
         'NemKit podrá suspender o cancelar cuentas, total o parcialmente, cuando detecte actividades sospechosas, incumplimiento de estos Términos, comportamientos fraudulentos o riesgos para la seguridad de la plataforma.',
         'Lo anterior podrá realizarse sin previo aviso cuando sea necesario para proteger la integridad del sistema, de otros usuarios o de terceros.',
@@ -198,7 +207,7 @@ const TERMS_DOCUMENT = {
     },
     {
       id: 'legislacion-aplicable',
-      title: '15. Legislación aplicable',
+      title: '16. Legislación aplicable',
       paragraphs: [
         'Los presentes Términos y Condiciones se regirán e interpretarán de conformidad con las leyes de la República de Colombia.',
         'Cualquier controversia relacionada con el acceso o uso de NemKit estará sometida a la jurisdicción de las autoridades competentes de Colombia, sin perjuicio de los mecanismos de solución directa y de los derechos que la ley reconozca al consumidor.',
@@ -206,7 +215,7 @@ const TERMS_DOCUMENT = {
     },
     {
       id: 'contacto',
-      title: '16. Contacto',
+      title: '17. Contacto',
       paragraphs: [
         `Para consultas relacionadas con estos Términos y Condiciones puedes escribir a ${LEGAL_CONTACT_EMAIL} o usar el canal de contacto oficial que NemKit disponga en cada momento.`,
       ],

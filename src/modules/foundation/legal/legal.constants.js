@@ -20,7 +20,7 @@ const LEGAL_SLUG = Object.freeze({
   PRIVACY: 'privacidad',
 });
 
-const LEGAL_VERSION = '2026-11-27';
+const LEGAL_VERSION = '2026-12-03';
 
 const LEGAL_CONTACT_EMAIL = 'nemkit.local@gmail.com';
 

@@ -400,7 +400,7 @@ class AuthService {
   async #company(user) {
     const userId = this.#companyUserId(user);
     if (userId == null) {
-      return { id: null, name: '', businessType: 'retail', logoUrl: '', whatsapp: '' };
+      return { id: null, name: '', businessType: 'retail', logoUrl: '', whatsapp: '', phone: '', documentType: '', documentNumber: '' };
     }
     const owner = await usersService.findById(userId);
     return {
@@ -409,6 +409,9 @@ class AuthService {
       businessType: owner?.businessType ?? 'retail',
       logoUrl: owner?.companyLogoUrl ?? '',
       whatsapp: owner?.companyWhatsapp ?? '',
+      phone: owner?.phone ?? '',
+      documentType: owner?.documentType ?? '',
+      documentNumber: owner?.documentNumber ?? '',
     };
   }
 }

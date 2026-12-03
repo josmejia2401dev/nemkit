@@ -167,6 +167,9 @@ class AuthEmployeeService {
       id: userId,
       name: owner?.companyName || owner?.fullName || '',
       businessType: owner?.businessType ?? 'retail',
+      phone: owner?.phone ?? '',
+      documentType: owner?.documentType ?? '',
+      documentNumber: owner?.documentNumber ?? '',
     };
   }
 }

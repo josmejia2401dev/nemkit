@@ -12,6 +12,11 @@ const UserSchema = applyPlatformSchema({
   passwordHash: { type: String, required: true, select: false },
   roles:        [{ type: String, enum: getRoles(), default: 'USER' }],
   accountType:  { type: String, enum: ACCOUNT_TYPES, default: null, index: true },
+  // Datos de contacto e identificación del titular. Se imprimen en el
+  // comprobante de venta como datos del emisor.
+  phone:          { type: String, trim: true, default: '', maxlength: 40 },
+  documentType:   { type: String, enum: ['CC', 'CE', 'NIT', 'PAS', 'TI'], default: 'CC' },
+  documentNumber: { type: String, trim: true, uppercase: true, default: '', maxlength: 40 },
   // Nombre de la empresa (solo lo diligencia el dueño de la cuenta).
   companyName:  { type: String, trim: true, default: '', maxlength: 100 },
   // Tipo de negocio del dueño: activa funciones específicas (p. ej. cocina).

@@ -1,10 +1,38 @@
 'use strict';
 
-const { createValidator } = require('../internal');
+const { createValidator, PATTERNS } = require('../internal');
 const { LEGAL_ACCEPTANCE_REQUIRED_MESSAGE } = require('../legal/legal.constants');
+
+const DOCUMENT_TYPES = ['CC', 'CE', 'NIT', 'PAS', 'TI'];
 
 const registerSchema = createValidator({
   fullName: { type: 'string', required: true, trim: true, minLength: 2, maxLength: 100 },
+  // Contacto e identificación obligatorios: se imprimen en el comprobante de venta.
+  phone: {
+    type: 'string',
+    required: true,
+    trim: true,
+    minLength: 7,
+    maxLength: 20,
+    pattern: PATTERNS.PHONE,
+    message: 'Ingresa un número de celular válido (entre 7 y 20 dígitos)',
+  },
+  documentType: {
+    type: 'string',
+    required: true,
+    enum: DOCUMENT_TYPES,
+    message: 'Selecciona un tipo de identificación válido',
+  },
+  documentNumber: {
+    type: 'string',
+    required: true,
+    trim: true,
+    uppercase: true,
+    minLength: 4,
+    maxLength: 40,
+    pattern: /^[0-9A-Z.\-]+$/,
+    message: 'Ingresa un número de identificación válido (mínimo 4 caracteres)',
+  },
   companyName: { type: 'string', trim: true, maxLength: 100 },
   businessType: { type: 'string', enum: ['retail', 'restaurant'] },
   email: { type: 'email', required: true, trim: true, lowercase: true, maxLength: 254 },

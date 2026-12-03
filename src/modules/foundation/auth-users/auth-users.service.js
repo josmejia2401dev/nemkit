@@ -31,7 +31,6 @@ class AuthService {
     const attempt = await registrationSecurity.assertAllowed({
       email: payload.email,
       ip: deviceInfo.ip,
-      edgeCountry: deviceInfo.country,
       userAgent: deviceInfo.userAgent,
       turnstileToken: payload.turnstileToken,
       requestPath: '/foundation/auth/users/register',

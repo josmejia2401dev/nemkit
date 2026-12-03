@@ -32,7 +32,6 @@ function getSecurityConfig() {
 
   return {
     enabled: toBoolean(read('SECURITY_REGISTRATION_ENABLED', true), true),
-    trustEdgeHeaders: toBoolean(read('SECURITY_TRUST_EDGE_HEADERS', false), false),
     trustProxy: toBoolean(read('SECURITY_TRUST_PROXY', false), false),
     geoEnabled: toBoolean(
       read('SECURITY_GEOIP_ENABLED', undefined),

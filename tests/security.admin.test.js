@@ -13,7 +13,7 @@ const {
 const {
   buildOverrides,
   mergeOverrides,
-} = require('../src/modules/foundation/security/security-settings.service');
+} = require('../src/modules/foundation/security/security-settings/security-settings.service');
 
 const baseConfig = {
   enabled: true,
@@ -109,7 +109,7 @@ test('los cambios parciales conservan los overrides previos', () => {
 });
 
 test('las excepciones anulan bloqueos por correo, dominio, IP y rango', async () => {
-  const { SecurityExceptionService } = require('../src/modules/foundation/security/security-exception.service');
+  const { SecurityExceptionService } = require('../src/modules/foundation/security/security-exceptions/security-exception.service');
   const service = new SecurityExceptionService();
   service.repository.activeEntries = async () => ([
     { kind: 'domain', value: 'empresa.com' },

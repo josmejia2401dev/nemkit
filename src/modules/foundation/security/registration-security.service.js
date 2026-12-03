@@ -43,11 +43,11 @@ let warnedUntrustedClientIp = false;
  */
 function warnIfClientIpUntrusted(config) {
   if (warnedUntrustedClientIp) return;
-  if (!config.geoEnabled || config.trustProxy || config.trustEdgeHeaders) return;
+  if (!config.geoEnabled || config.trustProxy) return;
   warnedUntrustedClientIp = true;
   try {
     getLogger().warn(
-      'Geofence activo sin SECURITY_TRUST_PROXY ni SECURITY_TRUST_EDGE_HEADERS: '
+      'Geofence activo sin SECURITY_TRUST_PROXY: '
       + 'la IP del cliente será la del proxy y el registro se rechazará por país desconocido',
     );
   } catch { /* logger no disponible */ }
@@ -81,7 +81,6 @@ class RegistrationSecurityService {
    * @param {Object} input
    * @param {string} input.email
    * @param {string|null} input.ip
-   * @param {string|null} input.edgeCountry — país resuelto por cabecera de borde
    * @param {string|null} input.userAgent
    * @param {string|null} input.turnstileToken
    * @param {string} [input.requestPath]
@@ -136,7 +135,7 @@ class RegistrationSecurityService {
       }
 
       if (config.geoEnabled && !exempt) {
-        const resolved = await this.#resolveCountry(attempt.ip, input.edgeCountry);
+        const resolved = await this.#resolveCountry(attempt.ip);
         attempt.country = resolved.country;
         attempt.countrySource = resolved.source;
 
@@ -237,12 +236,7 @@ class RegistrationSecurityService {
     });
   }
 
-  async #resolveCountry(ip, edgeCountry) {
-    const fromEdge = String(edgeCountry ?? '').trim().toUpperCase();
-    if (/^[A-Z]{2}$/.test(fromEdge)) {
-      return { country: fromEdge, source: 'edge-header' };
-    }
-
+  async #resolveCountry(ip) {
     const geolocation = getGeolocation();
     if (typeof geolocation?.resolveCountry !== 'function') {
       return countryFromGeoip(ip);

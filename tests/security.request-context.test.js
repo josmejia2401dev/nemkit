@@ -92,8 +92,8 @@ test('sin saltos publicos cae a la IP de Express', () => {
   });
 });
 
-test('no confia en cabeceras de borde si no estan habilitadas', () => {
-  withEnv({ SECURITY_TRUST_EDGE_HEADERS: 'false', SECURITY_TRUST_PROXY: 'false' }, () => {
+test('ignora cf-connecting-ip cuando no hay proxy confiable', () => {
+  withEnv({ SECURITY_TRUST_PROXY: 'false' }, () => {
     const req = request({ 'cf-connecting-ip': '190.85.1.2' }, '172.17.0.1');
     assert.equal(resolveClientIp(req), '172.17.0.1');
   });

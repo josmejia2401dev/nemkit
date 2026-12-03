@@ -41,7 +41,7 @@ function createFoundation(options = {}) {
     Customer: require('./customers/customers.model'),
     Supplier: require('./suppliers/suppliers.model'),
     CashWithdrawal: require('./cash-withdrawals/cash-withdrawals.model'),
-    Feedback: require('./feedback/feedback.model'),
+    Feedback: require('./feedback/feedback.model').Feedback,
     BlockedEmail: require('./security/blocked-email.model'),
     BlockedIp: require('./security/blocked-ip.model'),
     RegistrationAudit: require('./security/registration-audit.model'),

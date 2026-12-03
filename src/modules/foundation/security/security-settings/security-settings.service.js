@@ -1,16 +1,16 @@
 'use strict';
 
-const { BaseService } = require('../internal');
+const { BaseService } = require('../../internal');
 const { SecuritySettingsRepository } = require('./security-settings.repository');
-const { remembered, invalidate } = require('../runtime-cache');
+const { remembered, invalidate } = require('../../runtime-cache');
 const {
   SECURITY_SETTINGS_KEY,
-} = require('./security.constants');
+} = require('../security.constants');
 const {
   getSecurityConfig,
   getEffectiveSecurityConfig,
   invalidateSecurityConfig,
-} = require('./security.config');
+} = require('../security.config');
 
 /** Configuración sin secretos: es lo que se puede devolver al panel. */
 function presentConfig(config) {

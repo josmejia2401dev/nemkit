@@ -15,8 +15,8 @@ const {
   sendVerificationEmail,
 } = require('../auth-otp/otp.service');
 const { registrationSecurity } = require('../security/registration-security.service');
-const { blockedEmailService } = require('../security/blocked-email.service');
-const { blockedIpService } = require('../security/blocked-ip.service');
+const { blockedEmailService } = require('../security/blocked-emails/blocked-email.service');
+const { blockedIpService } = require('../security/blocked-ips/blocked-ip.service');
 const { legalService } = require('../legal/legal.service');
 
 const MAX_LOGIN_ATTEMPTS = 5;

@@ -1,8 +1,8 @@
 'use strict';
 
-const { MongoRepository, RECORD_STATUS } = require('../internal');
+const { MongoRepository, RECORD_STATUS } = require('../../internal');
 const SecurityException = require('./security-exception.model');
-const { BLOCK_STATUS } = require('./security.constants');
+const { BLOCK_STATUS } = require('../security.constants');
 
 class SecurityExceptionRepository extends MongoRepository {
   constructor() {

@@ -1,6 +1,6 @@
 'use strict';
 
-const { mongoose, applyPlatformSchema } = require('../internal');
+const { mongoose, applyPlatformSchema } = require('../../internal');
 const {
   REGISTRATION_DECISIONS,
   REGISTRATION_DECISION,
@@ -8,7 +8,7 @@ const {
   REVIEW_STATUS,
   REVIEW_STATUSES,
   BOT_SIGNALS,
-} = require('./security.constants');
+} = require('../security.constants');
 
 /**
  * Auditoría inmutable de cada intento de registro.

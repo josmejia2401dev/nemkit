@@ -1,7 +1,7 @@
 'use strict';
 
-const { BaseService } = require('../internal');
-const { getLogger } = require('../context');
+const { BaseService } = require('../../internal');
+const { getLogger } = require('../../context');
 const { SecurityAdminLogRepository } = require('./security-admin-log.repository');
 
 const MAX_SNAPSHOT = 4000;

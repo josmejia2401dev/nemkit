@@ -3,10 +3,10 @@
 const { HttpError, RequestContext } = require('../internal');
 const { getGeolocation, getLogger } = require('../context');
 const { getEffectiveSecurityConfig } = require('./security.config');
-const { blockedEmailService } = require('./blocked-email.service');
-const { blockedIpService } = require('./blocked-ip.service');
-const { securityExceptionService } = require('./security-exception.service');
-const { registrationAuditService } = require('./registration-audit.service');
+const { blockedEmailService } = require('./blocked-emails/blocked-email.service');
+const { blockedIpService } = require('./blocked-ips/blocked-ip.service');
+const { securityExceptionService } = require('./security-exceptions/security-exception.service');
+const { registrationAuditService } = require('./registration-audit/registration-audit.service');
 const { rateLimitService } = require('./rate-limit.service');
 const { turnstileService } = require('./turnstile.service');
 const {

@@ -1,22 +1,22 @@
 'use strict';
 
-const { BaseService, HttpError, RECORD_STATUS } = require('../internal');
-const { getLogger } = require('../context');
-const { remembered, invalidate, invalidatePrefix, queryHash } = require('../runtime-cache');
+const { BaseService, HttpError, RECORD_STATUS } = require('../../internal');
+const { getLogger } = require('../../context');
+const { remembered, invalidate, invalidatePrefix, queryHash } = require('../../runtime-cache');
 const { BlockedEmailRepository } = require('./blocked-email.repository');
-const { DISPOSABLE_EMAIL_DOMAINS } = require('./disposable-domains');
+const { DISPOSABLE_EMAIL_DOMAINS } = require('../disposable-domains');
 const {
   BLOCK_KIND,
   BLOCK_KINDS,
   BLOCK_STATUS,
   BLOCK_STATUSES,
-} = require('./security.constants');
+} = require('../security.constants');
 const {
   normalizeEmail,
   normalizeDomain,
   emailDomain,
   isDisposableEmail,
-} = require('./security.utils');
+} = require('../security.utils');
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DOMAIN_PATTERN = /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -190,7 +190,7 @@ class BlockedEmailService extends BaseService {
     if (entry.expiresAt && new Date(entry.expiresAt) <= new Date()) return;
     try {
       // Require diferido: evita el ciclo blocked-email -> users -> internal.
-      const { accountBlockService } = require('./account-block.service');
+      const { accountBlockService } = require('../account-block.service');
       await accountBlockService.revokeSessionsForBlock({
         kind: entry.kind,
         value: entry.value,

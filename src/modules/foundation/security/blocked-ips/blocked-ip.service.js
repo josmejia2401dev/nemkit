@@ -1,14 +1,14 @@
 'use strict';
 
-const { BaseService, HttpError, RECORD_STATUS } = require('../internal');
-const { remembered, invalidate, invalidatePrefix, queryHash } = require('../runtime-cache');
+const { BaseService, HttpError, RECORD_STATUS } = require('../../internal');
+const { remembered, invalidate, invalidatePrefix, queryHash } = require('../../runtime-cache');
 const { BlockedIpRepository } = require('./blocked-ip.repository');
 const {
   IP_BLOCK_KINDS,
   BLOCK_STATUS,
   BLOCK_STATUSES,
-} = require('./security.constants');
-const { normalizeIpBlock, ipMatchesCidr } = require('./security.utils');
+} = require('../security.constants');
+const { normalizeIpBlock, ipMatchesCidr } = require('../security.utils');
 
 class BlockedIpService extends BaseService {
   constructor() {

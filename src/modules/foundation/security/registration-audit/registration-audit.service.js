@@ -1,10 +1,10 @@
 'use strict';
 
-const { BaseService, HttpError } = require('../internal');
+const { BaseService, HttpError } = require('../../internal');
 const { RegistrationAuditRepository } = require('./registration-audit.repository');
-const { blockedEmailService } = require('./blocked-email.service');
-const { blockedIpService } = require('./blocked-ip.service');
-const { getEffectiveSecurityConfig } = require('./security.config');
+const { blockedEmailService } = require('../blocked-emails/blocked-email.service');
+const { blockedIpService } = require('../blocked-ips/blocked-ip.service');
+const { getEffectiveSecurityConfig } = require('../security.config');
 const {
   REGISTRATION_DECISION,
   REGISTRATION_DECISIONS,
@@ -13,9 +13,9 @@ const {
   REVIEW_STATUS,
   REVIEW_STATUSES,
   BOT_SIGNALS,
-} = require('./security.constants');
-const { emailDomain, subnetKey } = require('./security.utils');
-const { remembered, invalidate, invalidatePrefix, queryHash } = require('../runtime-cache');
+} = require('../security.constants');
+const { emailDomain, subnetKey } = require('../security.utils');
+const { remembered, invalidate, invalidatePrefix, queryHash } = require('../../runtime-cache');
 
 const MAX_BULK = 200;
 const MAX_EXPORT = 5000;

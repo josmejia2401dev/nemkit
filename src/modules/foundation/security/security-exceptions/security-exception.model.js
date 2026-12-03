@@ -1,11 +1,11 @@
 'use strict';
 
-const { mongoose, applyPlatformSchema } = require('../internal');
+const { mongoose, applyPlatformSchema } = require('../../internal');
 const {
   EXCEPTION_KINDS,
   BLOCK_STATUS,
   BLOCK_STATUSES,
-} = require('./security.constants');
+} = require('../security.constants');
 
 /**
  * Excepción de soporte: un correo, dominio, IP o rango que puede registrarse

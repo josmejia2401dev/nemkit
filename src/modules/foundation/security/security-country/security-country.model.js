@@ -1,12 +1,12 @@
 'use strict';
 
-const { mongoose, applyPlatformSchema, RECORD_STATUS } = require('../internal');
+const { mongoose, applyPlatformSchema, RECORD_STATUS } = require('../../internal');
 const {
   COUNTRY_ACTIONS,
   BLOCK_STATUS,
   BLOCK_STATUSES,
   GEO_MODE,
-} = require('./security.constants');
+} = require('../security.constants');
 
 /**
  * Regla explícita por país. Permite lista blanca (Colombia permitida) o lista

@@ -114,8 +114,8 @@ async function getEffectiveSecurityConfig(options = {}) {
 
   try {
     // Require diferido: evita cargar modelos si el proyecto no usa el panel.
-    const { SecuritySettingsRepository } = require('./security-settings.repository');
-    const { SecurityCountryRepository } = require('./security-country.repository');
+    const { SecuritySettingsRepository } = require('./security-settings/security-settings.repository');
+    const { SecurityCountryRepository } = require('./security-country/security-country.repository');
     const [settings, countryDocs] = await Promise.all([
       new SecuritySettingsRepository().findByKey('global'),
       new SecurityCountryRepository().activeRules(),

@@ -1,6 +1,6 @@
 'use strict';
 
-const { MongoRepository } = require('../internal');
+const { MongoRepository } = require('../../internal');
 const RegistrationAudit = require('./registration-audit.model');
 
 class RegistrationAuditRepository extends MongoRepository {

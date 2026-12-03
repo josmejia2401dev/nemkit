@@ -1,11 +1,11 @@
 'use strict';
 
-const { mongoose, applyPlatformSchema } = require('../internal');
+const { mongoose, applyPlatformSchema } = require('../../internal');
 const {
   GEO_MODES,
   GEO_UNKNOWN_ACTIONS,
   SECURITY_SETTINGS_KEY,
-} = require('./security.constants');
+} = require('../security.constants');
 
 /**
  * Configuración editable del motor de seguridad. Es un singleton: un solo

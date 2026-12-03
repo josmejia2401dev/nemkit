@@ -1,8 +1,8 @@
 'use strict';
 
-const { MongoRepository, RECORD_STATUS } = require('../internal');
+const { MongoRepository, RECORD_STATUS } = require('../../internal');
 const BlockedIp = require('./blocked-ip.model');
-const { BLOCK_STATUS } = require('./security.constants');
+const { BLOCK_STATUS } = require('../security.constants');
 
 class BlockedIpRepository extends MongoRepository {
   constructor() {

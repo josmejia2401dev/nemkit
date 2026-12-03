@@ -1,6 +1,6 @@
 'use strict';
 
-const { mongoose, applyPlatformSchema } = require('../internal');
+const { mongoose, applyPlatformSchema } = require('../../internal');
 
 /**
  * Bitácora de cambios del panel de seguridad. Guarda el antes/después como

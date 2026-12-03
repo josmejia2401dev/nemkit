@@ -1,6 +1,6 @@
 'use strict';
 
-const { mongoose, applyPlatformSchema, RECORD_STATUS } = require('../internal');
+const { mongoose, applyPlatformSchema, RECORD_STATUS } = require('../../internal');
 const {
   IP_BLOCK_KINDS,
   BLOCK_STATUS,
@@ -8,7 +8,7 @@ const {
   BLOCK_SOURCES,
   BLOCK_REASON,
   BLOCK_REASONS,
-} = require('./security.constants');
+} = require('../security.constants');
 
 const BlockedIpSchema = applyPlatformSchema({
   value: { type: String, required: true, trim: true, lowercase: true, maxlength: 64 },

@@ -1,0 +1,10 @@
+const { express } = require('../../internal');
+const { securityCountryController: c } = require('./security-country.controller');
+const router = express.Router();
+router.get('/countries/catalog', c.countryCatalog.bind(c));
+router.get('/countries', c.listCountries.bind(c));
+router.post('/countries', c.createCountry.bind(c));
+router.post('/countries/bulk', c.bulkCountries.bind(c));
+router.patch('/countries/:id', c.updateCountry.bind(c));
+router.delete('/countries/:id', c.deleteCountry.bind(c));
+module.exports = router;

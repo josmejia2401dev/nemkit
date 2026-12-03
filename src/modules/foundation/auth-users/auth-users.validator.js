@@ -3,7 +3,9 @@
 const { createValidator, PATTERNS } = require('../internal');
 const { LEGAL_ACCEPTANCE_REQUIRED_MESSAGE } = require('../legal/legal.constants');
 
-const DOCUMENT_TYPES = ['CC', 'CE', 'NIT', 'PAS', 'TI'];
+// El registro público es para empresas y personas adultas responsables:
+// solo cédula de ciudadanía o NIT. Los empleados conservan sus propios tipos.
+const DOCUMENT_TYPES = ['CC', 'NIT'];
 
 const registerSchema = createValidator({
   fullName: { type: 'string', required: true, trim: true, minLength: 2, maxLength: 100 },

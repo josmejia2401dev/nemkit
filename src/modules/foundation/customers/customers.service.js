@@ -47,6 +47,12 @@ class CustomersService extends BaseService {
     return customer;
   }
 
+  /** Compatibilidad con documentos de dominio que referencian un cliente. */
+  async getActiveForDocument(id, userId, session = null) {
+    const customer = await this.getActiveById(id, userId, session);
+    return { ...customer, name: customer.fullName, document: customer.documentNumber };
+  }
+
   async #assertDocumentAvailable(userId, documentNumber, excludeId = null) {
     if (!documentNumber) return;
     const existing = await this.repository.findByDocument(userId, documentNumber, excludeId);

@@ -41,7 +41,7 @@ nemkit/src/modules/
 ## Marca de empresa y registro
 
 - El dueño de la cuenta puede guardar `companyLogoUrl` (data URL acotada) y `companyWhatsapp` desde el perfil. Ambos se devuelven en `company` al iniciar sesión y en `GET /foundation/users/profile`.
-- El registro público usa `SECURITY_ALLOWED_COUNTRIES=CO` por defecto: solo Colombia puede registrarse mientras no se configure otra lista o una regla de país en el panel de seguridad. `SECURITY_GEO_UNKNOWN_ACTION` sigue siendo `reject` por defecto.
+- El registro público usa una lista blanca de países (`foundation_security_countries`), sembrada con `CO` al primer arranque: solo los países activos pueden registrarse y se administran desde el panel de seguridad (`/superadmin/security`).
 
 ## Foundation
 

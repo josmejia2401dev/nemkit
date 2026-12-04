@@ -9,20 +9,18 @@ class BlockedIpRepository extends MongoRepository {
     super(BlockedIp);
   }
 
-  /** Bloqueos activos y vigentes. El match de CIDR se resuelve en el servicio. */
-  findActiveVigent(at = new Date()) {
+  /** Bloqueos activos. El match de CIDR se resuelve en el servicio. */
+  findActiveEntries() {
     return this._applyTimeout(this.model.find({
       recordStatus: RECORD_STATUS.ACTIVE,
       status: BLOCK_STATUS.ACTIVE,
-      $or: [{ expiresAt: null }, { expiresAt: { $gt: at } }],
     }).lean());
   }
 
-  countActive(at = new Date()) {
+  countActive() {
     return this._applyTimeout(this.model.countDocuments({
       recordStatus: RECORD_STATUS.ACTIVE,
       status: BLOCK_STATUS.ACTIVE,
-      $or: [{ expiresAt: null }, { expiresAt: { $gt: at } }],
     }));
   }
 }

@@ -2,11 +2,7 @@
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../../internal');
 const { SecurityCountryRepository } = require('./security-country.repository');
-const {
-  COUNTRY_ACTIONS,
-  BLOCK_STATUS,
-  BLOCK_STATUSES,
-} = require('../security.constants');
+const { BLOCK_STATUS, BLOCK_STATUSES } = require('../security.constants');
 const { invalidateSecurityConfig } = require('../security.config');
 const { remembered, invalidate, invalidatePrefix, queryHash } = require('../../runtime-cache');
 const {
@@ -20,19 +16,13 @@ const MAX_BULK = 250;
 class SecurityCountryService extends BaseService {
   constructor() {
     super(new SecurityCountryRepository());
-    this.notFoundMessage = 'Country rule not found';
+    this.notFoundMessage = 'Allowed country not found';
   }
 
   async list(query = {}) {
     const page = Math.max(1, parseInt(query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || 20));
     const filter = {};
-    if (query.action !== undefined) {
-      if (!COUNTRY_ACTIONS.includes(query.action)) {
-        throw HttpError.badRequest(`action must be one of: ${COUNTRY_ACTIONS.join(', ')}`);
-      }
-      filter.action = query.action;
-    }
     if (query.status !== undefined) {
       if (!BLOCK_STATUSES.includes(query.status)) {
         throw HttpError.badRequest(`status must be one of: ${BLOCK_STATUSES.join(', ')}`);
@@ -50,7 +40,7 @@ class SecurityCountryService extends BaseService {
     ));
   }
 
-  /** Catálogo completo con las reglas ya configuradas. */
+  /** Catálogo completo con los países ya permitidos. */
   async catalog() {
     return remembered('security:countries:catalog', 5 * 60_000, async () => {
       const configured = await this.repository.configuredCodes();
@@ -60,7 +50,6 @@ class SecurityCountryService extends BaseService {
         return {
           ...item,
           configured: Boolean(rule),
-          action: rule?.action ?? null,
           status: rule?.status ?? null,
         };
       });
@@ -68,23 +57,17 @@ class SecurityCountryService extends BaseService {
   }
 
   /**
-   * Crea o actualiza reglas. Acepta un código o una lista; es idempotente para
-   * que el admin pueda pegar varios países sin preocuparse por duplicados.
+   * Permite países. Acepta un código o una lista; es idempotente para que el
+   * admin pueda pegar varios países sin preocuparse por duplicados.
    */
   async createMany(payload = {}, userId = null) {
     const codes = this.#normalizeCodes(payload);
     if (!codes.length) throw HttpError.badRequest('At least one country code is required');
 
-    const action = payload.action ?? 'allow';
-    if (!COUNTRY_ACTIONS.includes(action)) {
-      throw HttpError.badRequest(`action must be one of: ${COUNTRY_ACTIONS.join(', ')}`);
-    }
     const status = payload.status ?? BLOCK_STATUS.ACTIVE;
     if (!BLOCK_STATUSES.includes(status)) {
       throw HttpError.badRequest(`status must be one of: ${BLOCK_STATUSES.join(', ')}`);
     }
-    const expiresAt = this.#parseExpiration(payload.expiresAt);
-    const notes = String(payload.notes ?? '').slice(0, 300);
 
     const result = { created: 0, updated: 0, countries: [] };
     for (const code of codes) {
@@ -95,11 +78,11 @@ class SecurityCountryService extends BaseService {
       const data = {
         code,
         name: countryName(code),
-        action,
         status,
-        expiresAt,
-        notes,
       };
+      if (payload.notes !== undefined) {
+        data.notes = String(payload.notes).slice(0, 300);
+      }
       if (existing) {
         const updated = await this.updateById(existing.id, data, userId);
         result.updated += 1;
@@ -118,20 +101,12 @@ class SecurityCountryService extends BaseService {
 
   async updateEntry(id, data = {}, userId = null) {
     const update = {};
-    if (data.action !== undefined) {
-      if (!COUNTRY_ACTIONS.includes(data.action)) {
-        throw HttpError.badRequest(`action must be one of: ${COUNTRY_ACTIONS.join(', ')}`);
-      }
-      update.action = data.action;
-    }
     if (data.status !== undefined) {
       if (!BLOCK_STATUSES.includes(data.status)) {
         throw HttpError.badRequest(`status must be one of: ${BLOCK_STATUSES.join(', ')}`);
       }
       update.status = data.status;
     }
-    if (data.expiresAt !== undefined) update.expiresAt = this.#parseExpiration(data.expiresAt);
-    if (data.clearExpiration === true) update.expiresAt = null;
     if (data.notes !== undefined) update.notes = String(data.notes ?? '').slice(0, 300);
     if (!Object.keys(update).length) return this.findById(id);
 
@@ -142,7 +117,7 @@ class SecurityCountryService extends BaseService {
     return updated;
   }
 
-  /** Acción masiva sobre reglas ya existentes. */
+  /** Activa o inactiva países ya permitidos. */
   async bulk(payload = {}, userId = null) {
     const ids = Array.isArray(payload.ids) ? payload.ids.map(Number).filter(Boolean) : [];
     if (!ids.length) throw HttpError.badRequest('ids is required');
@@ -150,10 +125,8 @@ class SecurityCountryService extends BaseService {
     const update = {
       enable: { status: BLOCK_STATUS.ACTIVE },
       disable: { status: BLOCK_STATUS.INACTIVE },
-      allow: { action: 'allow' },
-      block: { action: 'block' },
     }[operation];
-    if (!update) throw HttpError.badRequest('operation must be one of: enable, disable, allow, block');
+    if (!update) throw HttpError.badRequest('operation must be one of: enable, disable');
 
     const result = await this.updateMany({ _id: { $in: ids } }, update, userId);
     invalidateSecurityConfig();
@@ -186,13 +159,6 @@ class SecurityCountryService extends BaseService {
     const unique = [...new Set(normalized)];
     if (unique.length > MAX_BULK) throw HttpError.badRequest(`At most ${MAX_BULK} countries per request`);
     return unique;
-  }
-
-  #parseExpiration(value) {
-    if (value === null || value === undefined || value === '') return null;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) throw HttpError.badRequest('expiresAt must be a valid date');
-    return date;
   }
 }
 

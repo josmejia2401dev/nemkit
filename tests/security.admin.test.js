@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { resolveCountryDecision } = require('../src/modules/foundation/security/security.utils');
-const { mergeConfig } = require('../src/modules/foundation/security/security.config');
+const { mergeConfig, getSecurityConfig } = require('../src/modules/foundation/security/security.config');
+const { DEFAULT_ALLOWED_COUNTRIES } = require('../src/modules/foundation/security/security.defaults');
 const {
   normalizeCountryCode,
   countryName,
@@ -13,43 +14,31 @@ const {
 const {
   buildOverrides,
   mergeOverrides,
+  presentConfig,
 } = require('../src/modules/foundation/security/security-settings/security-settings.service');
 
-const baseConfig = {
-  enabled: true,
-  geoEnabled: true,
-  geoMode: 'allowlist',
-  geoUnknownAction: 'reject',
-  allowedCountries: ['CO'],
-  captchaRequired: false,
-  turnstile: { secret: '' },
-  rateLimit: { ip: 5, email: 3, subnet: 20, windowMs: 3600000 },
-  auditRetentionDays: 180,
-  countryRules: new Map(),
-};
-
-test('pais con regla explicita manda sobre el modo global', () => {
-  const config = { ...baseConfig, countryRules: new Map([['CO', 'allow'], ['RU', 'block']]) };
-  assert.equal(resolveCountryDecision(config, 'CO'), 'allow');
-  assert.equal(resolveCountryDecision(config, 'RU'), 'reject');
+test('la lista blanca permite solo los paises configurados', () => {
+  const allowed = new Set(['CO', 'MX']);
+  assert.equal(resolveCountryDecision(allowed, 'CO'), 'allow');
+  assert.equal(resolveCountryDecision(allowed, 'mx'), 'allow');
+  assert.equal(resolveCountryDecision(allowed, 'US'), 'reject');
 });
 
-test('sin regla configurada usa la lista del entorno', () => {
-  assert.equal(resolveCountryDecision(baseConfig, 'CO'), 'allow');
-  assert.equal(resolveCountryDecision(baseConfig, 'US'), 'reject');
+test('un pais desconocido o sin regla se rechaza', () => {
+  const allowed = new Set(['CO']);
+  assert.equal(resolveCountryDecision(allowed, null), 'reject');
+  assert.equal(resolveCountryDecision(allowed, ''), 'reject');
+  assert.equal(resolveCountryDecision(allowed, 'US'), 'reject');
 });
 
-test('con reglas configuradas aplica el modo global', () => {
-  const allowlist = { ...baseConfig, countryRules: new Map([['CO', 'allow']]) };
-  assert.equal(resolveCountryDecision(allowlist, 'US'), 'reject');
-
-  const blocklist = { ...allowlist, geoMode: 'blocklist' };
-  assert.equal(resolveCountryDecision(blocklist, 'US'), 'allow');
+test('acepta la lista como arreglo ademas de Set', () => {
+  assert.equal(resolveCountryDecision(['CO'], 'CO'), 'allow');
+  assert.equal(resolveCountryDecision(['CO'], 'US'), 'reject');
 });
 
-test('pais desconocido respeta geoUnknownAction', () => {
-  assert.equal(resolveCountryDecision(baseConfig, null), 'reject');
-  assert.equal(resolveCountryDecision({ ...baseConfig, geoUnknownAction: 'allow' }, null), 'allow');
+test('sin paises configurados aplica el default del codigo', () => {
+  const merged = mergeConfig(getSecurityConfig(), {}, new Set());
+  assert.deepEqual([...merged.allowedCountries], [...DEFAULT_ALLOWED_COUNTRIES]);
 });
 
 test('normaliza codigos ISO y resuelve nombre', () => {
@@ -68,44 +57,52 @@ test('el catalogo no incluye codigos sin nombre', () => {
   assert.ok(catalog.some((item) => item.code === 'CO' && item.name === 'Colombia'));
 });
 
-test('los overrides del panel se mezclan sobre el entorno', () => {
+test('los overrides del panel se mezclan sobre los defaults del codigo', () => {
   const merged = mergeConfig(
-    baseConfig,
+    getSecurityConfig(),
     {
       registrationEnabled: false,
       captchaRequired: true,
-      geo: { mode: 'blocklist' },
       rateLimit: { ip: 9 },
       auditRetentionDays: 30,
     },
-    new Map([['CO', 'allow']]),
+    new Set(['CO', 'MX']),
   );
 
   assert.equal(merged.enabled, false);
   assert.equal(merged.captchaRequired, false);
-  assert.equal(merged.geoMode, 'blocklist');
   assert.equal(merged.rateLimit.ip, 9);
   assert.equal(merged.rateLimit.email, 3);
   assert.equal(merged.auditRetentionDays, 30);
-  assert.equal(merged.countryRules.get('CO'), 'allow');
+  assert.deepEqual([...merged.allowedCountries], ['CO', 'MX']);
 });
 
 test('el captcha solo se exige si hay secreto configurado', () => {
   const merged = mergeConfig(
-    { ...baseConfig, turnstile: { secret: 'secret' } },
+    { ...getSecurityConfig(), turnstile: { secret: 'secret' } },
     { captchaRequired: true },
   );
   assert.equal(merged.captchaRequired, true);
 });
 
 test('los cambios parciales conservan los overrides previos', () => {
-  const first = mergeOverrides({}, buildOverrides({ rateLimitIp: 7, geoMode: 'blocklist' }));
+  const first = mergeOverrides({}, buildOverrides({ rateLimitIp: 7 }));
   const second = mergeOverrides(first, buildOverrides({ auditRetentionDays: 45 }));
   assert.deepEqual(second, {
     rateLimit: { ip: 7 },
-    geo: { mode: 'blocklist' },
     auditRetentionDays: 45,
   });
+});
+
+test('el panel presenta la lista de paises permitidos sin datos heredados', () => {
+  const presented = presentConfig({
+    ...getSecurityConfig(),
+    allowedCountries: new Set(['CO', 'MX']),
+  });
+  assert.deepEqual(presented.allowedCountries, ['CO', 'MX']);
+  assert.equal(presented.allowedCountryCount, 2);
+  assert.equal(presented.geoEnabled, undefined);
+  assert.equal(presented.geoMode, undefined);
 });
 
 test('las excepciones anulan bloqueos por correo, dominio, IP y rango', async () => {

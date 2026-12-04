@@ -36,8 +36,6 @@ const DEFAULT_OPTIONS = {
  * @param {string} [options.appName='app'] — shown in the root endpoint
  * @param {string} [options.appVersion] — shown in the root endpoint
  * @param {string} [options.environment] — shown in the root endpoint (defaults to NODE_ENV)
- * @param {boolean} [options.trustProxy=false] — confía en `X-Forwarded-For` de
- *   saltos privados (Docker/Tailscale/Render) para que `req.ip` sea el cliente
  * @returns {import('express').Application}
  */
 const createApp = (options = {}) => {
@@ -46,30 +44,25 @@ const createApp = (options = {}) => {
 
   const app = express();
 
-  // Un solo salto de confianza: los proxies de infraestructura (loopback, red
-  // privada de Docker) son de confianza; el primer salto público desde la
-  // derecha es el cliente real. Así `req.ip`, el rate limit y los logs ven la
-  // misma IP que el motor de seguridad.
-  if (opts.trustProxy) {
-    app.set('trust proxy', isTrustedProxy);
-  }
+  // La API siempre vive detrás de un proxy (Render/Cloudflare, Tailscale o
+  // Docker): se confía en los saltos privados para que `req.protocol` y
+  // `req.hostname` sean correctos.
+  app.set('trust proxy', isTrustedProxy);
 
   // `req.ip` es la fuente de logs, rate limit y auditoría. Express no puede
   // resolverlo bien cuando el borde es público (Cloudflare en Render), así que
   // se fija una sola vez con el mismo resolvedor del motor de seguridad.
-  if (opts.trustProxy) {
-    app.use((req, _res, next) => {
-      const ip = resolveClientIp(req, { trustProxy: true });
-      if (ip && ip !== req.ip) {
-        Object.defineProperty(req, 'ip', {
-          value: ip,
-          enumerable: true,
-          configurable: true,
-        });
-      }
-      next();
-    });
-  }
+  app.use((req, _res, next) => {
+    const ip = resolveClientIp(req);
+    if (ip && ip !== req.ip) {
+      Object.defineProperty(req, 'ip', {
+        value: ip,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+    next();
+  });
 
   // Informational root endpoint (health/liveness + build info).
   // Mounted early so it is not affected by rate limiting or auth downstream.

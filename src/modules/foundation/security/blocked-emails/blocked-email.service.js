@@ -45,11 +45,6 @@ class BlockedEmailService extends BaseService {
       }
       filter.status = query.status;
     }
-    if (query.expired === 'true') {
-      filter.expiresAt = { $lte: new Date() };
-    } else if (query.expired === 'false') {
-      filter.$or = [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }];
-    }
     const search = typeof query.search === 'string' && query.search.trim()
       ? { value: query.search.trim(), fields: ['value', 'notes'] }
       : null;
@@ -69,7 +64,6 @@ class BlockedEmailService extends BaseService {
       ...prepared,
       reason: data.reason,
       status: data.status ?? BLOCK_STATUS.ACTIVE,
-      expiresAt: this.#parseExpiration(data.expiresAt),
       notes: String(data.notes ?? '').slice(0, 500),
     }, userId);
     this.#invalidateList();
@@ -77,14 +71,13 @@ class BlockedEmailService extends BaseService {
     return created;
   }
 
-  /** Bloqueo activo vigente para un valor ya normalizado. */
+  /** Bloqueo activo para un valor ya normalizado. */
   async findActive(kind, value) {
     return this.repository.findOne({
       kind,
       value,
       recordStatus: RECORD_STATUS.ACTIVE,
       status: BLOCK_STATUS.ACTIVE,
-      $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
     });
   }
 
@@ -107,7 +100,6 @@ class BlockedEmailService extends BaseService {
     }
     if (data.reason !== undefined) update.reason = data.reason;
     if (data.notes !== undefined) update.notes = String(data.notes ?? '').slice(0, 500);
-    if (data.expiresAt !== undefined) update.expiresAt = this.#parseExpiration(data.expiresAt);
     if (!Object.keys(update).length) return this.#getOrFail(id);
     const updated = await this.updateById(id, update, userId);
     const shouldRevoke = update.status === BLOCK_STATUS.ACTIVE
@@ -166,7 +158,6 @@ class BlockedEmailService extends BaseService {
     return remembered('security:blocked-emails:count-active', 30_000, () => this.repository.countDocuments({
       status: BLOCK_STATUS.ACTIVE,
       recordStatus: RECORD_STATUS.ACTIVE,
-      $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
     }));
   }
 
@@ -187,7 +178,6 @@ class BlockedEmailService extends BaseService {
    */
   async #revokeSessions(entry) {
     if (!entry || entry.status !== BLOCK_STATUS.ACTIVE) return;
-    if (entry.expiresAt && new Date(entry.expiresAt) <= new Date()) return;
     try {
       // Require diferido: evita el ciclo blocked-email -> users -> internal.
       const { accountBlockService } = require('../account-block.service');
@@ -227,12 +217,6 @@ class BlockedEmailService extends BaseService {
     return { kind, value: domain };
   }
 
-  #parseExpiration(value) {
-    if (value === null || value === undefined || value === '') return null;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) throw HttpError.badRequest('expiresAt must be a valid date');
-    return date;
-  }
 }
 
 module.exports = { BlockedEmailService, blockedEmailService: new BlockedEmailService() };

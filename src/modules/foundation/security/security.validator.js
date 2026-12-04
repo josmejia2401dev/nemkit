@@ -6,10 +6,7 @@ const {
   IP_BLOCK_KINDS,
   BLOCK_REASONS,
   BLOCK_STATUSES,
-  COUNTRY_ACTIONS,
   EXCEPTION_KINDS,
-  GEO_MODES,
-  GEO_UNKNOWN_ACTIONS,
   REVIEW_STATUSES,
 } = require('./security.constants');
 
@@ -18,7 +15,6 @@ const blockedEmailCreateSchema = createValidator({
   kind: { type: 'string', required: true, enum: BLOCK_KINDS },
   reason: { type: 'string', enum: BLOCK_REASONS },
   status: { type: 'string', enum: BLOCK_STATUSES },
-  expiresAt: { type: 'date' },
   notes: { type: 'string', trim: true, maxLength: 500 },
 });
 
@@ -27,7 +23,6 @@ const blockedEmailUpdateSchema = createValidator({
   kind: { type: 'string', enum: BLOCK_KINDS },
   reason: { type: 'string', enum: BLOCK_REASONS },
   status: { type: 'string', enum: BLOCK_STATUSES },
-  expiresAt: { type: 'date' },
   notes: { type: 'string', trim: true, maxLength: 500 },
 });
 
@@ -37,7 +32,6 @@ const blockedIpCreateSchema = createValidator({
   reason: { type: 'string', enum: BLOCK_REASONS },
   status: { type: 'string', enum: BLOCK_STATUSES },
   country: { type: 'string', trim: true, uppercase: true, maxLength: 2 },
-  expiresAt: { type: 'date' },
   notes: { type: 'string', trim: true, maxLength: 500 },
 });
 
@@ -47,7 +41,6 @@ const blockedIpUpdateSchema = createValidator({
   reason: { type: 'string', enum: BLOCK_REASONS },
   status: { type: 'string', enum: BLOCK_STATUSES },
   country: { type: 'string', trim: true, uppercase: true, maxLength: 2 },
-  expiresAt: { type: 'date' },
   notes: { type: 'string', trim: true, maxLength: 500 },
 });
 
@@ -55,9 +48,6 @@ const blockedIpUpdateSchema = createValidator({
 const settingsUpdateSchema = createValidator({
   registrationEnabled: { type: 'boolean' },
   captchaRequired: { type: 'boolean' },
-  geoEnabled: { type: 'boolean' },
-  geoMode: { type: 'string', enum: GEO_MODES },
-  geoUnknownAction: { type: 'string', enum: GEO_UNKNOWN_ACTIONS },
   rateLimitIp: { type: 'number', min: 1, max: 10000 },
   rateLimitEmail: { type: 'number', min: 1, max: 10000 },
   rateLimitSubnet: { type: 'number', min: 1, max: 10000 },
@@ -69,18 +59,12 @@ const settingsUpdateSchema = createValidator({
 const countryCreateSchema = createValidator({
   code: { type: 'string', trim: true, uppercase: true, maxLength: 64 },
   codes: { trim: true, maxLength: 2000 },
-  action: { type: 'string', enum: COUNTRY_ACTIONS },
   status: { type: 'string', enum: BLOCK_STATUSES },
-  expiresAt: { type: 'date' },
-  clearExpiration: { type: 'boolean' },
   notes: { type: 'string', trim: true, maxLength: 300 },
 });
 
 const countryUpdateSchema = createValidator({
-  action: { type: 'string', enum: COUNTRY_ACTIONS },
   status: { type: 'string', enum: BLOCK_STATUSES },
-  expiresAt: { type: 'date' },
-  clearExpiration: { type: 'boolean' },
   notes: { type: 'string', trim: true, maxLength: 300 },
 });
 
@@ -89,7 +73,7 @@ const countryBulkSchema = createValidator({
   operation: {
     type: 'string',
     required: true,
-    enum: ['enable', 'disable', 'allow', 'block'],
+    enum: ['enable', 'disable'],
   },
 });
 
@@ -122,7 +106,6 @@ const attemptPurgeSchema = createValidator({
 const exceptionCreateSchema = createValidator({
   kind: { type: 'string', required: true, enum: EXCEPTION_KINDS },
   value: { type: 'string', required: true, trim: true, minLength: 3, maxLength: 254 },
-  expiresAt: { type: 'date' },
   notes: { type: 'string', trim: true, maxLength: 300 },
 });
 
@@ -130,8 +113,6 @@ const exceptionUpdateSchema = createValidator({
   kind: { type: 'string', enum: EXCEPTION_KINDS },
   value: { type: 'string', trim: true, minLength: 3, maxLength: 254 },
   status: { type: 'string', enum: BLOCK_STATUSES },
-  expiresAt: { type: 'date' },
-  clearExpiration: { type: 'boolean' },
   notes: { type: 'string', trim: true, maxLength: 300 },
 });
 

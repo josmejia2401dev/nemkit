@@ -34,7 +34,7 @@ async createCountry(req, res, next) {
         entity: 'country',
         after: result,
       });
-      return created(res, result, 'Reglas de país guardadas');
+      return created(res, result, 'Países permitidos guardados');
     } catch (error) {
       next(error);
     }
@@ -53,7 +53,7 @@ async updateCountry(req, res, next) {
         before,
         after: country,
       });
-      return success(res, country, 'Regla de país actualizada');
+      return success(res, country, 'País permitido actualizado');
     } catch (error) {
       next(error);
     }
@@ -69,7 +69,7 @@ async bulkCountries(req, res, next) {
         entity: 'country',
         after: { ids: data.ids, operation: data.operation, ...result },
       });
-      return success(res, result, 'Reglas actualizadas');
+      return success(res, result, 'Países permitidos actualizados');
     } catch (error) {
       next(error);
     }
@@ -85,7 +85,7 @@ async deleteCountry(req, res, next) {
         entityId: Number(req.params.id),
         before,
       });
-      return success(res, country, 'Regla de país eliminada');
+      return success(res, country, 'País permitido eliminado');
     } catch (error) {
       next(error);
     }

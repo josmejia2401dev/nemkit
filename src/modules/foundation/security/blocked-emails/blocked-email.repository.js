@@ -9,14 +9,13 @@ class BlockedEmailRepository extends MongoRepository {
     super(BlockedEmail);
   }
 
-  /** Bloqueos activos y vigentes que aplican a un correo o sus dominios padre. */
-  findActiveMatches(email, domains, at = new Date()) {
+  /** Bloqueos activos que aplican a un correo o sus dominios padre. */
+  findActiveMatches(email, domains) {
     const values = [email, ...(domains ?? [])].filter(Boolean);
     return this._applyTimeout(this.model.find({
       recordStatus: RECORD_STATUS.ACTIVE,
       status: BLOCK_STATUS.ACTIVE,
       value: { $in: values },
-      $or: [{ expiresAt: null }, { expiresAt: { $gt: at } }],
     }).lean());
   }
 
@@ -39,7 +38,6 @@ class BlockedEmailRepository extends MongoRepository {
             reason: BLOCK_REASON.DISPOSABLE,
             source: BLOCK_SOURCE.SEED,
             status: BLOCK_STATUS.ACTIVE,
-            expiresAt: null,
             notes: 'Lista base de correos temporales',
             recordStatus: RECORD_STATUS.ACTIVE,
           },

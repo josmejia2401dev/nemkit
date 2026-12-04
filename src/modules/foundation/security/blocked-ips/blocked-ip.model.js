@@ -17,7 +17,6 @@ const BlockedIpSchema = applyPlatformSchema({
   source: { type: String, enum: BLOCK_SOURCES, default: 'manual' },
   country: { type: String, trim: true, uppercase: true, default: null, maxlength: 2 },
   status: { type: String, enum: BLOCK_STATUSES, default: BLOCK_STATUS.ACTIVE, index: true },
-  expiresAt: { type: Date, default: null },
   notes: { type: String, trim: true, default: '', maxlength: 500 },
 });
 

@@ -9,12 +9,11 @@ class SecurityExceptionRepository extends MongoRepository {
     super(SecurityException);
   }
 
-  /** Excepciones vigentes; es la lectura que usa el motor en cada intento. */
-  async activeEntries(at = new Date()) {
+  /** Excepciones activas; es la lectura que usa el motor en cada intento. */
+  async activeEntries() {
     return this._applyTimeout(this.model.find({
       recordStatus: RECORD_STATUS.ACTIVE,
       status: BLOCK_STATUS.ACTIVE,
-      $or: [{ expiresAt: null }, { expiresAt: { $gt: at } }],
     }).select('kind value').lean());
   }
 }

@@ -1,6 +1,7 @@
 'use strict';
 
 const { getEnv, getLogger } = require('../context');
+const { DEFAULT_ALLOWED_COUNTRIES } = require('./security.defaults');
 const { toBoolean, toList, toPositiveInt } = require('./security.utils');
 
 /**
@@ -16,14 +17,13 @@ function read(name, fallback = undefined) {
 }
 
 /**
- * Configuración efectiva del motor de seguridad de registro.
- * Todos los defaults son seguros para desarrollo: las listas y el captcha solo
- * actúan cuando se configuran explícitamente.
+ * Configuración base del motor de seguridad de registro.
+ *
+ * La lista de países permitidos vive en la base (`foundation_security_countries`)
+ * y se administra desde el panel. El entorno solo define captcha, límites y
+ * retención; nunca decide qué países pueden registrarse.
  */
 function getSecurityConfig() {
-  const allowedCountries = toList(read('SECURITY_ALLOWED_COUNTRIES', 'CO'))
-    .map((country) => country.toUpperCase())
-    .filter((country) => /^[A-Z]{2}$/.test(country));
   const turnstileSecret = String(read('TURNSTILE_SECRET_KEY', '')).trim();
   const captchaRequired = toBoolean(
     read('SECURITY_CAPTCHA_REQUIRED', undefined),
@@ -32,15 +32,6 @@ function getSecurityConfig() {
 
   return {
     enabled: toBoolean(read('SECURITY_REGISTRATION_ENABLED', true), true),
-    trustProxy: toBoolean(read('SECURITY_TRUST_PROXY', false), false),
-    geoEnabled: toBoolean(
-      read('SECURITY_GEOIP_ENABLED', undefined),
-      allowedCountries.length > 0,
-    ),
-    allowedCountries,
-    geoUnknownAction: String(read('SECURITY_GEO_UNKNOWN_ACTION', 'reject')).toLowerCase() === 'allow'
-      ? 'allow'
-      : 'reject',
     captchaRequired,
     turnstile: {
       secret: turnstileSecret,
@@ -55,33 +46,34 @@ function getSecurityConfig() {
       windowMs: toPositiveInt(read('SECURITY_RATE_LIMIT_WINDOW_MS', 60 * 60 * 1000), 60 * 60 * 1000),
     },
     auditRetentionDays: toPositiveInt(read('SECURITY_AUDIT_RETENTION_DAYS', 180), 180),
+    allowedCountries: new Set(DEFAULT_ALLOWED_COUNTRIES),
   };
 }
 
 /**
- * Resolución efectiva: defaults del entorno + sobrescrituras del panel.
+ * Resolución efectiva: defaults del código + sobrescrituras del panel + países
+ * permitidos de la base.
  *
  * Se cachea 30 s porque corre en cada intento de registro. Cualquier escritura
  * del panel llama a `invalidateSecurityConfig()` para que el cambio se vea de
- * inmediato. Si la base falla se usa el entorno: el registro nunca depende de
- * que el panel esté disponible.
+ * inmediato. Si la base falla se mantiene la lista por defecto (CO): el registro
+ * nunca depende de que el panel esté disponible.
  */
 const CACHE_TTL_MS = 30 * 1000;
 const FAILURE_TTL_MS = 5 * 1000;
 let effectiveCache = { value: null, expiresAt: 0 };
 let warnedConfigFailureAt = 0;
 
-function mergeConfig(base, overrides = {}, countryRules = new Map()) {
-  const geo = overrides.geo ?? {};
+function mergeConfig(base, overrides = {}, allowedCountries = base.allowedCountries) {
   const rateLimit = overrides.rateLimit ?? {};
   const wantedCaptcha = overrides.captchaRequired ?? base.captchaRequired;
+  const countries = allowedCountries instanceof Set && allowedCountries.size
+    ? allowedCountries
+    : base.allowedCountries;
 
   return {
     ...base,
     enabled: overrides.registrationEnabled ?? base.enabled,
-    geoEnabled: geo.enabled ?? base.geoEnabled,
-    geoMode: geo.mode ?? 'allowlist',
-    geoUnknownAction: geo.unknownAction ?? base.geoUnknownAction,
     // Sin secreto el captcha no puede verificarse: se mantiene apagado aunque
     // el panel lo intente activar, para no bloquear todos los registros.
     captchaRequired: Boolean(wantedCaptcha) && Boolean(base.turnstile.secret),
@@ -92,7 +84,7 @@ function mergeConfig(base, overrides = {}, countryRules = new Map()) {
       windowMs: rateLimit.windowMs ?? base.rateLimit.windowMs,
     },
     auditRetentionDays: overrides.auditRetentionDays ?? base.auditRetentionDays,
-    countryRules,
+    allowedCountries: countries,
   };
 }
 
@@ -108,7 +100,7 @@ async function getEffectiveSecurityConfig(options = {}) {
 
   const base = getSecurityConfig();
   let overrides = {};
-  let countryRules = new Map();
+  let allowedCountries = base.allowedCountries;
   let failure = false;
 
   try {
@@ -117,23 +109,23 @@ async function getEffectiveSecurityConfig(options = {}) {
     const { SecurityCountryRepository } = require('./security-country/security-country.repository');
     const [settings, countryDocs] = await Promise.all([
       new SecuritySettingsRepository().findByKey('global'),
-      new SecurityCountryRepository().activeRules(),
+      new SecurityCountryRepository().activeCodes(),
     ]);
     overrides = settings?.overrides ?? {};
-    countryRules = new Map(countryDocs.map((rule) => [rule.code, rule.action]));
+    allowedCountries = new Set(countryDocs);
   } catch (error) {
     failure = true;
     if (now - warnedConfigFailureAt > 5 * 60 * 1000) {
       warnedConfigFailureAt = now;
       try {
-        getLogger().warn('Security settings could not be loaded; using environment defaults', {
+        getLogger().warn('Security settings could not be loaded; using default allowed countries', {
           error: error?.message,
         });
       } catch { /* logger no disponible */ }
     }
   }
 
-  const value = mergeConfig(base, overrides, countryRules);
+  const value = mergeConfig(base, overrides, allowedCountries);
   effectiveCache = {
     value,
     expiresAt: now + (failure ? FAILURE_TTL_MS : CACHE_TTL_MS),

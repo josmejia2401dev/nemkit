@@ -65,7 +65,6 @@ class SecurityExceptionService extends BaseService {
     const created = await this.create({
       ...prepared,
       status: BLOCK_STATUS.ACTIVE,
-      expiresAt: this.#parseExpiration(data.expiresAt),
       notes: String(data.notes ?? '').slice(0, 300),
     }, userId);
     this.#invalidate();
@@ -91,8 +90,6 @@ class SecurityExceptionService extends BaseService {
       }
       update.status = data.status;
     }
-    if (data.expiresAt !== undefined) update.expiresAt = this.#parseExpiration(data.expiresAt);
-    if (data.clearExpiration === true) update.expiresAt = null;
     if (data.notes !== undefined) update.notes = String(data.notes ?? '').slice(0, 300);
 
     const updated = await this.updateById(id, update, userId);
@@ -182,12 +179,6 @@ class SecurityExceptionService extends BaseService {
     invalidatePrefix('security:exceptions:list:');
   }
 
-  #parseExpiration(value) {
-    if (value === null || value === undefined || value === '') return null;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) throw HttpError.badRequest('expiresAt must be a valid date');
-    return date;
-  }
 }
 
 module.exports = { SecurityExceptionService, securityExceptionService: new SecurityExceptionService() };

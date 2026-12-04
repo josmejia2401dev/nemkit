@@ -33,25 +33,6 @@ function reject(statusCode, message, code, extra = {}) {
 
 let geoip = null;
 let geoipLoaded = false;
-let warnedUntrustedClientIp = false;
-
-/**
- * Avisa una sola vez si la geocerca está activa pero el proyecto no declaró
- * cómo llegar al cliente detrás del proxy: en ese caso todas las peticiones
- * se ven con la IP del proxy (Docker, Render, Tailscale) y el país no se
- * resuelve, así que el registro se rechaza con `COUNTRY_UNKNOWN`.
- */
-function warnIfClientIpUntrusted(config) {
-  if (warnedUntrustedClientIp) return;
-  if (!config.geoEnabled || config.trustProxy) return;
-  warnedUntrustedClientIp = true;
-  try {
-    getLogger().warn(
-      'Geofence activo sin SECURITY_TRUST_PROXY: '
-      + 'la IP del cliente será la del proxy y el registro se rechazará por país desconocido',
-    );
-  } catch { /* logger no disponible */ }
-}
 
 /**
  * Fallback local de geolocalización. `geoip-lite` es una dependencia opcional:
@@ -89,8 +70,6 @@ class RegistrationSecurityService {
   async assertAllowed(input = {}) {
     const config = await getEffectiveSecurityConfig();
     const attempt = this.#buildAttempt(input);
-
-    warnIfClientIpUntrusted(config);
 
     try {
       if (!config.enabled) return attempt;
@@ -134,12 +113,12 @@ class RegistrationSecurityService {
         );
       }
 
-      if (config.geoEnabled && !exempt) {
+      if (!exempt) {
         const resolved = await this.#resolveCountry(attempt.ip);
         attempt.country = resolved.country;
         attempt.countrySource = resolved.source;
 
-        if (resolveCountryDecision(config, attempt.country) === 'reject') {
+        if (resolveCountryDecision(config.allowedCountries, attempt.country) === 'reject') {
           const code = attempt.country
             ? REGISTRATION_REASON.COUNTRY_NOT_ALLOWED
             : REGISTRATION_REASON.COUNTRY_UNKNOWN;

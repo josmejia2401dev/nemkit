@@ -59,8 +59,7 @@ function isPublicIp(value) {
 
 /**
  * Predicado para `app.set('trust proxy', fn)`: confía en el salto solo cuando
- * es una dirección de infraestructura (Docker, loopback, red privada). El
- * primer salto público desde la derecha es el cliente real.
+ * es una dirección de infraestructura (Docker, loopback, red privada).
  */
 function isTrustedProxy(address) {
   const ip = normalizeIpValue(address);
@@ -69,51 +68,6 @@ function isTrustedProxy(address) {
 
 /** Cabeceras que el borde (Cloudflare en Render) escribe con la IP del cliente. */
 const EDGE_IP_HEADERS = ['cf-connecting-ip', 'true-client-ip'];
-
-/**
- * Rangos publicados por Cloudflare (https://www.cloudflare.com/ips/).
- * Permiten descartar los saltos del borde cuando la cabecera
- * `CF-Connecting-IP` no viene: sin esto, el último salto público de
- * `X-Forwarded-For` sería la IP de Cloudflare y la geocerca vería "US".
- */
-const CLOUDFLARE = new net.BlockList();
-for (const [address, prefix] of [
-  ['173.245.48.0', 20],
-  ['103.21.244.0', 22],
-  ['103.22.200.0', 22],
-  ['103.31.4.0', 22],
-  ['141.101.64.0', 18],
-  ['108.162.192.0', 18],
-  ['190.93.240.0', 20],
-  ['188.114.96.0', 20],
-  ['197.234.240.0', 22],
-  ['198.41.128.0', 17],
-  ['162.158.0.0', 15],
-  ['104.16.0.0', 13],
-  ['104.24.0.0', 14],
-  ['172.64.0.0', 13],
-  ['131.0.72.0', 22],
-]) {
-  CLOUDFLARE.addSubnet(address, prefix, 'ipv4');
-}
-for (const [address, prefix] of [
-  ['2400:cb00::', 32],
-  ['2606:4700::', 32],
-  ['2803:f800::', 32],
-  ['2405:b500::', 32],
-  ['2405:8100::', 32],
-  ['2a06:98c0::', 29],
-  ['2c0f:f248::', 32],
-]) {
-  CLOUDFLARE.addSubnet(address, prefix, 'ipv6');
-}
-
-/** ¿La IP pertenece a la red del borde de Cloudflare? */
-function isCloudflareIp(value) {
-  const ip = normalizeIpValue(value);
-  if (!ip) return false;
-  return CLOUDFLARE.check(ip, net.isIP(ip) === 4 ? 'ipv4' : 'ipv6');
-}
 
 /** Divide una cabecera de cadena de proxies en saltos, sin entradas vacías. */
 function forwardedChain(header) {
@@ -134,20 +88,19 @@ function firstPublicIp(header) {
 }
 
 /**
- * Resuelve la IP real del cliente cuando la petición llega por proxies.
+ * Resuelve la IP real del cliente.
  *
- * Render publica los servicios detrás de Cloudflare (`cdn.cloudflare.net`),
- * así que el último salto de `X-Forwarded-For` es la IP del borde y no la del
- * cliente. Por eso se priorizan `CF-Connecting-IP` y `True-Client-IP`, que el
- * borde sobrescribe y el cliente no puede falsear. Si no existen (Docker,
- * Tailscale) se recorre `X-Forwarded-For` de derecha a izquierda y se toma el
- * primer salto público, descartando los privados de la infraestructura.
+ * Todas las API se publican detrás de un proxy (Render/Cloudflare, Tailscale o
+ * Docker), por eso las cabeceras se consultan siempre. Render publica los
+ * servicios detrás de Cloudflare (`cdn.cloudflare.net`), así que el último
+ * salto de `X-Forwarded-For` es la IP del borde y no la del cliente: por eso se
+ * priorizan `CF-Connecting-IP` y `True-Client-IP`, que el borde sobrescribe y
+ * el cliente no puede falsear. Si no existen se recorre `X-Forwarded-For` de
+ * derecha a izquierda y se toma el primer salto público.
  */
-function resolveClientIp(req, { trustProxy = true } = {}) {
+function resolveClientIp(req) {
   const headers = req?.headers ?? {};
   const peer = normalizeIpValue(req?.socket?.remoteAddress) ?? normalizeIpValue(req?.ip);
-
-  if (!trustProxy) return peer;
 
   for (const header of EDGE_IP_HEADERS) {
     const ip = firstPublicIp(headers[header]);
@@ -156,7 +109,7 @@ function resolveClientIp(req, { trustProxy = true } = {}) {
 
   for (const value of forwardedChain(headers['x-forwarded-for']).reverse()) {
     const ip = normalizeIpValue(value);
-    if (isPublicIp(ip) && !isCloudflareIp(ip)) return ip;
+    if (isPublicIp(ip)) return ip;
   }
 
   return peer;
@@ -166,7 +119,6 @@ module.exports = {
   isPublicIp,
   isTrustedProxy,
   normalizeIpValue,
-  isCloudflareIp,
   forwardedChain,
   resolveClientIp,
 };

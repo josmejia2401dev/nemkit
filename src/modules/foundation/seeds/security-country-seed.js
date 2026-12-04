@@ -1,0 +1,46 @@
+'use strict';
+
+const { UniqueNumberUtil, RECORD_STATUS } = require('../internal');
+const SecurityCountry = require('../security/security-country/security-country.model');
+const { DEFAULT_ALLOWED_COUNTRIES } = require('../security/security.defaults');
+const { countryName } = require('../security/security.countries');
+const { BLOCK_STATUS } = require('../security/security.constants');
+const { getLogger } = require('../context');
+
+/**
+ * Siembra la lista blanca por defecto la primera vez que arranca una base.
+ *
+ * Solo actúa si no hay países configurados: si el administrador ya creó su
+ * lista, la semilla no la toca. Es idempotente y tolera carreras entre
+ * instancias (la restricción única de `code` evita duplicados).
+ */
+async function seedSecurityCountries() {
+  const existing = await SecurityCountry.countDocuments({
+    recordStatus: RECORD_STATUS.ACTIVE,
+  });
+  if (existing > 0) return 0;
+
+  const documents = DEFAULT_ALLOWED_COUNTRIES.map((code) => ({
+    _id: UniqueNumberUtil.generateRaw(),
+    code,
+    name: countryName(code),
+    status: BLOCK_STATUS.ACTIVE,
+    notes: '',
+    source: 'seed',
+    recordStatus: RECORD_STATUS.ACTIVE,
+  }));
+
+  try {
+    await SecurityCountry.insertMany(documents, { ordered: false });
+  } catch (error) {
+    if (error?.code === 11000) return 0;
+    throw error;
+  }
+
+  getLogger().info(
+    `Default allowed countries seeded: ${DEFAULT_ALLOWED_COUNTRIES.join(', ')}`,
+  );
+  return documents.length;
+}
+
+module.exports = { seedSecurityCountries };

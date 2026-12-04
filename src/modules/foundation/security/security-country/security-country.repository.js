@@ -10,23 +10,22 @@ class SecurityCountryRepository extends MongoRepository {
   }
 
   /**
-   * Reglas activas y vigentes indexadas por código. Es la lectura que usa el
-   * motor en cada intento; se mantiene en caché desde `security.config`.
+   * Códigos permitidos y activos. Es la lectura que usa el motor en cada
+   * intento; se mantiene en caché desde `security.config`.
    */
-  async activeRules(at = new Date()) {
+  async activeCodes() {
     const docs = await this._applyTimeout(this.model.find({
       recordStatus: RECORD_STATUS.ACTIVE,
       status: BLOCK_STATUS.ACTIVE,
-      $or: [{ expiresAt: null }, { expiresAt: { $gt: at } }],
-    }).select('code action').lean());
-    return docs;
+    }).select('code').lean());
+    return docs.map((doc) => doc.code);
   }
 
   /** Códigos configurados (activos o no) para el catálogo de la UI. */
   async configuredCodes() {
     const docs = await this._applyTimeout(this.model.find({
       recordStatus: RECORD_STATUS.ACTIVE,
-    }).select('code action status').lean());
+    }).select('code status').lean());
     return docs;
   }
 }

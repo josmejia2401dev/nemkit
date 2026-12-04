@@ -16,11 +16,10 @@ const BlockedEmailSchema = applyPlatformSchema({
   reason: { type: String, enum: BLOCK_REASONS, default: BLOCK_REASON.MANUAL, index: true },
   source: { type: String, enum: BLOCK_SOURCES, default: 'manual' },
   status: { type: String, enum: BLOCK_STATUSES, default: BLOCK_STATUS.ACTIVE, index: true },
-  expiresAt: { type: Date, default: null },
   notes: { type: String, trim: true, default: '', maxlength: 500 },
 });
 
-// Un mismo correo/dominio solo puede tener un bloqueo activo vigente.
+// Un mismo correo/dominio solo puede tener un bloqueo activo.
 BlockedEmailSchema.index(
   { kind: 1, value: 1 },
   {

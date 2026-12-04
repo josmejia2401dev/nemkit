@@ -3,9 +3,7 @@
 const { BaseService } = require('../../internal');
 const { SecuritySettingsRepository } = require('./security-settings.repository');
 const { remembered, invalidate } = require('../../runtime-cache');
-const {
-  SECURITY_SETTINGS_KEY,
-} = require('../security.constants');
+const { SECURITY_SETTINGS_KEY } = require('../security.constants');
 const {
   getSecurityConfig,
   getEffectiveSecurityConfig,
@@ -14,12 +12,13 @@ const {
 
 /** Configuración sin secretos: es lo que se puede devolver al panel. */
 function presentConfig(config) {
-  const { turnstile, ...rest } = config;
+  const { turnstile, allowedCountries, ...rest } = config;
+  const countries = [...(allowedCountries ?? [])].sort();
   return {
     ...rest,
-    countryRules: Object.fromEntries(config.countryRules ?? []),
+    allowedCountries: countries,
+    allowedCountryCount: countries.length,
     captchaConfigured: Boolean(turnstile?.secret),
-    countryRuleCount: config.countryRules?.size ?? 0,
   };
 }
 
@@ -34,14 +33,9 @@ class SecuritySettingsService extends BaseService {
         getEffectiveSecurityConfig({ fresh: true }),
         this.repository.findByKey(SECURITY_SETTINGS_KEY),
       ]);
-      const defaults = getSecurityConfig();
       return {
         effective: presentConfig(effective),
-        defaults: presentConfig({
-          ...defaults,
-          countryRules: new Map(),
-          geoMode: 'allowlist',
-        }),
+        defaults: presentConfig(getSecurityConfig()),
         overrides: document?.overrides ?? {},
         updatedAt: document?.updatedAt ?? null,
         updatedBy: document?.updatedBy ?? null,
@@ -53,6 +47,8 @@ class SecuritySettingsService extends BaseService {
   async update(payload = {}, userId = null) {
     const current = await this.repository.findByKey(SECURITY_SETTINGS_KEY);
     const merged = mergeOverrides(current?.overrides ?? {}, buildOverrides(payload));
+    // Limpia el grupo `geo` de versiones anteriores: la geocerca ya no es configurable.
+    delete merged.geo;
     await this.repository.upsert(
       { key: SECURITY_SETTINGS_KEY },
       { overrides: merged },
@@ -63,7 +59,7 @@ class SecuritySettingsService extends BaseService {
     return this.get();
   }
 
-  /** Borra todas las sobrescrituras: vuelve a los valores del entorno. */
+  /** Borra todas las sobrescrituras: vuelve a los valores por defecto. */
   async reset(userId = null) {
     await this.repository.upsert(
       { key: SECURITY_SETTINGS_KEY },
@@ -84,15 +80,6 @@ function buildOverrides(payload) {
   }
   if (payload.captchaRequired !== undefined) {
     overrides.captchaRequired = payload.captchaRequired;
-  }
-  if (payload.geoEnabled !== undefined
-    || payload.geoMode !== undefined
-    || payload.geoUnknownAction !== undefined) {
-    overrides.geo = {
-      ...(payload.geoEnabled !== undefined ? { enabled: payload.geoEnabled } : {}),
-      ...(payload.geoMode !== undefined ? { mode: payload.geoMode } : {}),
-      ...(payload.geoUnknownAction !== undefined ? { unknownAction: payload.geoUnknownAction } : {}),
-    };
   }
   if (payload.rateLimitIp !== undefined
     || payload.rateLimitEmail !== undefined
@@ -116,9 +103,6 @@ function mergeOverrides(current, incoming) {
   return {
     ...current,
     ...incoming,
-    ...(current.geo || incoming.geo
-      ? { geo: { ...(current.geo ?? {}), ...(incoming.geo ?? {}) } }
-      : {}),
     ...(current.rateLimit || incoming.rateLimit
       ? { rateLimit: { ...(current.rateLimit ?? {}), ...(incoming.rateLimit ?? {}) } }
       : {}),

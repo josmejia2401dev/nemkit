@@ -28,7 +28,7 @@ const constants = Object.freeze({
  * All project dependencies (env, logger, counters, metrics, plans) are injected.
  *
  * @param {Object} options — see configureFoundation()
- * @returns {{ router: import('express').Router, models: Object, services: Object, middlewares: Object, seedAdmin: Function, syncIndexes: Function, constants: Object }}
+ * @returns {{ router: import('express').Router, models: Object, services: Object, middlewares: Object, seedAdmin: Function, seedSecurityCountries: Function, syncIndexes: Function, constants: Object }}
  */
 function createFoundation(options = {}) {
   configureFoundation(options);
@@ -91,6 +91,7 @@ function createFoundation(options = {}) {
 
   const router = require('./routes/foundation.routes');
   const seedAdmin = require('./seeds/admin-seed').seedAdminUser;
+  const seedSecurityCountries = require('./seeds/security-country-seed').seedSecurityCountries;
 
   const syncIndexes = async () => {
     for (const model of Object.values(models)) {
@@ -104,6 +105,7 @@ function createFoundation(options = {}) {
     services,
     middlewares,
     seedAdmin,
+    seedSecurityCountries,
     syncIndexes,
     constants,
     paginationOptions,

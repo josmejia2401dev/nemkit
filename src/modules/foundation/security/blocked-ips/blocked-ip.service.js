@@ -35,11 +35,6 @@ class BlockedIpService extends BaseService {
     if (query.country !== undefined) {
       filter.country = String(query.country).toUpperCase().slice(0, 2);
     }
-    if (query.expired === 'true') {
-      filter.expiresAt = { $lte: new Date() };
-    } else if (query.expired === 'false') {
-      filter.$or = [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }];
-    }
     const search = typeof query.search === 'string' && query.search.trim()
       ? { value: query.search.trim(), fields: ['value', 'notes'] }
       : null;
@@ -61,20 +56,18 @@ class BlockedIpService extends BaseService {
       status: data.status ?? BLOCK_STATUS.ACTIVE,
       country: data.country ? String(data.country).toUpperCase().slice(0, 2) : null,
       notes: String(data.notes ?? '').slice(0, 500),
-      expiresAt: this.#parseExpiration(data.expiresAt),
     }, userId);
     this.#invalidateList();
     return created;
   }
 
-  /** Bloqueo activo vigente para un valor ya normalizado. */
+  /** Bloqueo activo para un valor ya normalizado. */
   async findActive(kind, value) {
     return this.repository.findOne({
       kind,
       value,
       recordStatus: RECORD_STATUS.ACTIVE,
       status: BLOCK_STATUS.ACTIVE,
-      $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
     });
   }
 
@@ -100,7 +93,6 @@ class BlockedIpService extends BaseService {
       update.country = data.country ? String(data.country).toUpperCase().slice(0, 2) : null;
     }
     if (data.notes !== undefined) update.notes = String(data.notes ?? '').slice(0, 500);
-    if (data.expiresAt !== undefined) update.expiresAt = this.#parseExpiration(data.expiresAt);
     if (!Object.keys(update).length) return current;
     const updated = await this.updateById(id, update, userId);
     this.#invalidateList();
@@ -115,7 +107,7 @@ class BlockedIpService extends BaseService {
 
   /** Devuelve el bloqueo que aplica a la IP, si existe. */
   async findBlocking(ip) {
-    const entries = await this.repository.findActiveVigent();
+    const entries = await this.repository.findActiveEntries();
     return entries.find((entry) => (
       entry.kind === 'cidr' ? ipMatchesCidr(ip, entry.value) : entry.value === ip
     )) ?? null;
@@ -148,13 +140,6 @@ class BlockedIpService extends BaseService {
     const result = normalizeIpBlock(data.value, data.kind);
     if (result.error) throw HttpError.badRequest(result.error);
     return result;
-  }
-
-  #parseExpiration(value) {
-    if (value === null || value === undefined || value === '') return null;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) throw HttpError.badRequest('expiresAt must be a valid date');
-    return date;
   }
 }
 

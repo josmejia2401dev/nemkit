@@ -72,29 +72,6 @@ const REGISTRATION_REASON = Object.freeze({
 
 const REGISTRATION_REASONS = Object.freeze(Object.values(REGISTRATION_REASON));
 
-/** Reglas por país: permitir o bloquear explícitamente. */
-const COUNTRY_ACTION = Object.freeze({
-  ALLOW: 'allow',
-  BLOCK: 'block',
-});
-
-const COUNTRY_ACTIONS = Object.freeze(Object.values(COUNTRY_ACTION));
-
-/** Modo global cuando el país no tiene una regla explícita. */
-const GEO_MODE = Object.freeze({
-  ALLOWLIST: 'allowlist',
-  BLOCKLIST: 'blocklist',
-});
-
-const GEO_MODES = Object.freeze(Object.values(GEO_MODE));
-
-const GEO_UNKNOWN_ACTION = Object.freeze({
-  ALLOW: 'allow',
-  REJECT: 'reject',
-});
-
-const GEO_UNKNOWN_ACTIONS = Object.freeze(Object.values(GEO_UNKNOWN_ACTION));
-
 /** Documento único de configuración editable del motor. */
 const SECURITY_SETTINGS_KEY = 'global';
 
@@ -159,12 +136,6 @@ module.exports = {
   REGISTRATION_DECISIONS,
   REGISTRATION_REASON,
   REGISTRATION_REASONS,
-  COUNTRY_ACTION,
-  COUNTRY_ACTIONS,
-  GEO_MODE,
-  GEO_MODES,
-  GEO_UNKNOWN_ACTION,
-  GEO_UNKNOWN_ACTIONS,
   SECURITY_SETTINGS_KEY,
   REVIEW_STATUS,
   REVIEW_STATUSES,

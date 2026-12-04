@@ -193,33 +193,21 @@ function toPositiveInt(value, fallback) {
 /**
  * Decide si un país puede registrarse.
  *
- * Precedencia:
- * 1. Regla explícita activa del país (`allow` / `block`).
- * 2. Si hay reglas configuradas y ninguna aplica: modo global
- *    (`allowlist` rechaza, `blocklist` permite).
- * 3. Sin reglas: se conserva la lista del entorno (compatibilidad).
- * 4. País desconocido: `geoUnknownAction`.
+ * Solo existe lista blanca: la entrada activa en `foundation_security_countries`
+ * es el permiso. Un país sin regla, o una IP cuyo país no se puede resolver, se
+ * rechaza.
  *
- * @param {Object} config configuración efectiva
- * @param {string|null} country ISO-3166 alpha-2
+ * @param {Set<string>|string[]} allowedCountries códigos ISO-3166 alpha-2 permitidos
+ * @param {string|null} country ISO-3166 alpha-2 resuelto
  * @returns {'allow'|'reject'}
  */
-function resolveCountryDecision(config, country) {
+function resolveCountryDecision(allowedCountries, country) {
   const code = String(country ?? '').trim().toUpperCase();
-  if (!code) return config.geoUnknownAction === 'allow' ? 'allow' : 'reject';
-
-  const rules = config.countryRules;
-  const rule = rules instanceof Map ? rules.get(code) : rules?.[code];
-  if (rule === 'allow') return 'allow';
-  if (rule === 'block') return 'reject';
-
-  const hasRules = rules instanceof Map ? rules.size > 0 : Object.keys(rules ?? {}).length > 0;
-  if (hasRules) return config.geoMode === 'blocklist' ? 'allow' : 'reject';
-
-  if (config.allowedCountries?.length) {
-    return config.allowedCountries.includes(code) ? 'allow' : 'reject';
-  }
-  return config.geoMode === 'blocklist' ? 'allow' : 'reject';
+  if (!code) return 'reject';
+  const allowed = allowedCountries instanceof Set
+    ? allowedCountries
+    : new Set(allowedCountries ?? []);
+  return allowed.has(code) ? 'allow' : 'reject';
 }
 
 module.exports = {

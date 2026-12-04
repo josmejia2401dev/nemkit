@@ -26,7 +26,6 @@ SecurityCountrySchema.index(
     partialFilterExpression: { recordStatus: RECORD_STATUS.ACTIVE },
   },
 );
-SecurityCountrySchema.index({ status: 1 });
 SecurityCountrySchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model(

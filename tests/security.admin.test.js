@@ -36,9 +36,14 @@ test('acepta la lista como arreglo ademas de Set', () => {
   assert.equal(resolveCountryDecision(['CO'], 'US'), 'reject');
 });
 
-test('sin paises configurados aplica el default del codigo', () => {
+test('una lista vacia rechaza todos los paises', () => {
   const merged = mergeConfig(getSecurityConfig(), {}, new Set());
-  assert.deepEqual([...merged.allowedCountries], [...DEFAULT_ALLOWED_COUNTRIES]);
+  assert.equal(merged.allowedCountries.size, 0);
+  assert.equal(resolveCountryDecision(merged.allowedCountries, 'CO'), 'reject');
+});
+
+test('el default del codigo queda como respaldo', () => {
+  assert.deepEqual([...DEFAULT_ALLOWED_COUNTRIES], ['CO']);
 });
 
 test('normaliza codigos ISO y resuelve nombre', () => {

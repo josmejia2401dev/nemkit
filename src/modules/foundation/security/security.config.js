@@ -67,7 +67,9 @@ let warnedConfigFailureAt = 0;
 function mergeConfig(base, overrides = {}, allowedCountries = base.allowedCountries) {
   const rateLimit = overrides.rateLimit ?? {};
   const wantedCaptcha = overrides.captchaRequired ?? base.captchaRequired;
-  const countries = allowedCountries instanceof Set && allowedCountries.size
+  // La lista de la base manda tal cual (incluso vacía: el admin decidió no
+  // permitir ningún país). Solo se usa el default si la lectura falló.
+  const countries = allowedCountries instanceof Set
     ? allowedCountries
     : base.allowedCountries;
 

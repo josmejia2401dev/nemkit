@@ -10,6 +10,7 @@ const {
 } = require('./foundation.constants');
 const { ACCOUNT_TYPE, ACCOUNT_TYPES } = require('./foundation.constants');
 const { paginationOptions, escapeRegex } = require('./query.utils');
+const { assertTurnstileConfigured } = require('./security/security.config');
 
 const constants = Object.freeze({
   LIMIT_PERIOD,
@@ -32,6 +33,7 @@ const constants = Object.freeze({
  */
 function createFoundation(options = {}) {
   configureFoundation(options);
+  assertTurnstileConfigured();
 
   // Loaded lazily: models/services read the injected context at require time.
   const models = {
@@ -45,9 +47,7 @@ function createFoundation(options = {}) {
     BlockedEmail: require('./security/blocked-emails/blocked-email.model'),
     BlockedIp: require('./security/blocked-ips/blocked-ip.model'),
     RegistrationAudit: require('./security/registration-audit/registration-audit.model'),
-    SecuritySettings: require('./security/security-settings/security-settings.model'),
     SecurityCountry: require('./security/security-country/security-country.model'),
-    SecurityAdminLog: require('./security/security-admin-log/security-admin-log.model'),
     SecurityException: require('./security/security-exceptions/security-exception.model'),
     LegalAcceptance: require('./legal/legal.model'),
   };
@@ -74,9 +74,7 @@ function createFoundation(options = {}) {
     blockedIps: require('./security/blocked-ips/blocked-ip.service').blockedIpService,
     registrationAudit: require('./security/registration-audit/registration-audit.service').registrationAuditService,
     registrationSecurity: require('./security/registration-security.service').registrationSecurity,
-    securitySettings: require('./security/security-settings/security-settings.service').securitySettingsService,
     securityCountries: require('./security/security-country/security-country.service').securityCountryService,
-    securityAdminLog: require('./security/security-admin-log/security-admin-log.service').securityAdminLogService,
     securityExceptions: require('./security/security-exceptions/security-exception.service').securityExceptionService,
     legal: require('./legal/legal.service').legalService,
   };

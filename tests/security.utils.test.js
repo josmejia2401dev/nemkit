@@ -11,7 +11,6 @@ const {
   isDisposableEmail,
   normalizeDomain,
 } = require('../src/modules/foundation/security/security.utils');
-const { RateLimitService } = require('../src/modules/foundation/security/rate-limit.service');
 
 test('normaliza IPv4 e IPv6 mapeada', () => {
   assert.equal(normalizeIp(' 190.85.1.2 '), '190.85.1.2');
@@ -34,7 +33,7 @@ test('resuelve coincidencias CIDR IPv4 e IPv6', () => {
   assert.equal(ipMatchesCidr('2001:db9::1', '2001:db8::/32'), false);
 });
 
-test('calcula subredes de rate limit', () => {
+test('calcula subredes para los intentos', () => {
   assert.equal(subnetKey('190.85.1.2'), '190.85.1.0/24');
   assert.equal(subnetKey('190.85.2.9'), '190.85.2.0/24');
   assert.match(subnetKey('2001:db8::1'), /\/64$/);
@@ -47,13 +46,4 @@ test('detecta dominios desechables y normaliza dominios', () => {
   assert.equal(normalizeDomain('  https://WWW.Empresa.com/ruta  '), 'empresa.com');
 });
 
-test('rate limiter permite hasta el límite y bloquea el exceso', () => {
-  const limiter = new RateLimitService();
-  const options = { limit: 2, windowMs: 60_000 };
-  assert.equal(limiter.hit('k', options).allowed, true);
-  assert.equal(limiter.hit('k', options).allowed, true);
-  const blocked = limiter.hit('k', options);
-  assert.equal(blocked.allowed, false);
-  assert.ok(blocked.retryAfterSeconds > 0);
-  assert.equal(limiter.hit('otra', options).allowed, true);
-});
+

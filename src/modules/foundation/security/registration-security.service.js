@@ -7,7 +7,6 @@ const { blockedEmailService } = require('./blocked-emails/blocked-email.service'
 const { blockedIpService } = require('./blocked-ips/blocked-ip.service');
 const { securityExceptionService } = require('./security-exceptions/security-exception.service');
 const { registrationAuditService } = require('./registration-audit/registration-audit.service');
-const { rateLimitService } = require('./rate-limit.service');
 const { turnstileService } = require('./turnstile.service');
 const {
   REGISTRATION_DECISION,
@@ -36,8 +35,8 @@ let geoipLoaded = false;
 
 /**
  * Fallback local de geolocalización. `geoip-lite` es una dependencia opcional:
- * si el proyecto no la instala, la geocerca solo puede resolverse por cabecera
- * de borde o por el resolvedor inyectado en `createFoundation`.
+ * si el proyecto no la instala, la geocerca solo puede resolverse por el
+ * resolvedor inyectado en `createFoundation`.
  */
 function countryFromGeoip(ip) {
   if (!ip) return { country: null, source: null };
@@ -57,7 +56,9 @@ function countryFromGeoip(ip) {
 class RegistrationSecurityService {
   /**
    * Evalúa un intento de registro y lanza HttpError si debe rechazarse.
-   * Toda decisión rechazada queda auditada antes de propagar el error.
+   *
+   * El registro siempre está activo y Turnstile siempre se exige. Los rechazos
+   * por país no generan intento: fuera de la lista no hay nada que auditar.
    *
    * @param {Object} input
    * @param {string} input.email
@@ -69,13 +70,16 @@ class RegistrationSecurityService {
    */
   async assertAllowed(input = {}) {
     const config = await getEffectiveSecurityConfig();
+    if (!config.turnstile.secret) {
+      const error = reject(500, 'Registration is not configured', 'TURNSTILE_NOT_CONFIGURED');
+      error.skipAudit = true;
+      throw error;
+    }
+
     const attempt = this.#buildAttempt(input);
 
     try {
-      if (!config.enabled) return attempt;
-
-      // Excepción de soporte: anula listas negras y geocerca, nunca los límites
-      // de intentos ni el captcha.
+      // Excepción de soporte: anula listas negras y geocerca, nunca el captcha.
       const exempt = await securityExceptionService.findMatch({
         email: attempt.email,
         ip: attempt.ip,
@@ -88,31 +92,6 @@ class RegistrationSecurityService {
         }
       }
 
-      if (attempt.ip) {
-        this.#checkRate(
-          `register:ip:${attempt.ip}`,
-          config.rateLimit.ip,
-          config.rateLimit.windowMs,
-          REGISTRATION_REASON.RATE_LIMIT_IP,
-        );
-      }
-      if (attempt.email) {
-        this.#checkRate(
-          `register:email:${attempt.email}`,
-          config.rateLimit.email,
-          config.rateLimit.windowMs,
-          REGISTRATION_REASON.RATE_LIMIT_EMAIL,
-        );
-      }
-      if (attempt.subnet) {
-        this.#checkRate(
-          `register:subnet:${attempt.subnet}`,
-          config.rateLimit.subnet,
-          config.rateLimit.windowMs,
-          REGISTRATION_REASON.RATE_LIMIT_SUBNET,
-        );
-      }
-
       if (!exempt) {
         const resolved = await this.#resolveCountry(attempt.ip);
         attempt.country = resolved.country;
@@ -122,7 +101,9 @@ class RegistrationSecurityService {
           const code = attempt.country
             ? REGISTRATION_REASON.COUNTRY_NOT_ALLOWED
             : REGISTRATION_REASON.COUNTRY_UNKNOWN;
-          throw reject(403, 'Registration is not available in your region', code);
+          const error = reject(403, 'Registration is not available in your region', code);
+          error.skipAudit = true;
+          throw error;
         }
       }
 
@@ -136,35 +117,34 @@ class RegistrationSecurityService {
         }
       }
 
-      if (config.captchaRequired) {
-        attempt.captchaRequired = true;
-        const result = await turnstileService.verify({
-          secret: config.turnstile.secret,
-          token: input.turnstileToken,
-          ip: attempt.ip,
-          action: config.turnstile.action,
-          hostnames: config.turnstile.hostnames,
-          timeoutMs: config.turnstile.timeoutMs,
+      const result = await turnstileService.verify({
+        secret: config.turnstile.secret,
+        token: input.turnstileToken,
+        ip: attempt.ip,
+        action: config.turnstile.action,
+        hostnames: config.turnstile.hostnames,
+        timeoutMs: config.turnstile.timeoutMs,
+      });
+      attempt.captchaSuccess = result.success;
+      attempt.captchaError = result.errorCode;
+      if (!result.success) {
+        const code = result.errorCode === 'missing-token'
+          ? REGISTRATION_REASON.CAPTCHA_REQUIRED
+          : REGISTRATION_REASON.CAPTCHA_FAILED;
+        throw reject(403, 'Challenge verification failed', code, {
+          reasonDetail: result.errorCode,
         });
-        attempt.captchaSuccess = result.success;
-        attempt.captchaError = result.errorCode;
-        if (!result.success) {
-          const code = result.errorCode === 'missing-token'
-            ? REGISTRATION_REASON.CAPTCHA_REQUIRED
-            : REGISTRATION_REASON.CAPTCHA_FAILED;
-          throw reject(403, 'Challenge verification failed', code, {
-            reasonDetail: result.errorCode,
-          });
-        }
       }
 
       return attempt;
     } catch (error) {
-      await this.#audit(attempt, {
-        decision: REGISTRATION_DECISION.REJECTED,
-        reasonCode: this.#reasonCode(error),
-        reasonDetail: error.reasonDetail ?? error.message,
-      });
+      if (!error.skipAudit) {
+        await this.#audit(attempt, {
+          decision: REGISTRATION_DECISION.REJECTED,
+          reasonCode: this.#reasonCode(error),
+          reasonDetail: error.reasonDetail ?? error.message,
+        });
+      }
       throw error;
     }
   }
@@ -201,18 +181,10 @@ class RegistrationSecurityService {
       userAgent: truncate(input.userAgent, 512),
       requestPath: truncate(input.requestPath ?? '/register', 128),
       requestId: truncate(RequestContext.getRequestId(), 128),
-      captchaRequired: false,
+      captchaRequired: true,
       captchaSuccess: false,
       captchaError: null,
     };
-  }
-
-  #checkRate(key, limit, windowMs, code) {
-    const result = rateLimitService.hit(key, { limit, windowMs });
-    if (result.allowed) return;
-    throw reject(429, 'Too many attempts', code, {
-      retryAfterSeconds: result.retryAfterSeconds,
-    });
   }
 
   async #resolveCountry(ip) {
@@ -249,14 +221,8 @@ class RegistrationSecurityService {
     if (attempt.captchaRequired && !attempt.captchaSuccess) {
       signals.add(BOT_SIGNAL.CAPTCHA_FAILED);
     }
-    if (['RATE_LIMIT_IP', 'RATE_LIMIT_EMAIL', 'RATE_LIMIT_SUBNET'].includes(result.reasonCode)) {
-      signals.add(BOT_SIGNAL.RATE_LIMIT);
-    }
     if (['IP_BLOCKED', 'EMAIL_BLOCKED', 'DOMAIN_BLOCKED'].includes(result.reasonCode)) {
       signals.add(BOT_SIGNAL.BLOCKED);
-    }
-    if (['COUNTRY_NOT_ALLOWED', 'COUNTRY_UNKNOWN'].includes(result.reasonCode)) {
-      signals.add(BOT_SIGNAL.COUNTRY_BLOCKED);
     }
     if (!attempt.userAgent) signals.add(BOT_SIGNAL.EMPTY_USER_AGENT);
     if (attempt.email && isDisposableEmail(attempt.email)) {

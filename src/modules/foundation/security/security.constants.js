@@ -64,16 +64,10 @@ const REGISTRATION_REASON = Object.freeze({
   COUNTRY_UNKNOWN: 'COUNTRY_UNKNOWN',
   CAPTCHA_REQUIRED: 'CAPTCHA_REQUIRED',
   CAPTCHA_FAILED: 'CAPTCHA_FAILED',
-  RATE_LIMIT_IP: 'RATE_LIMIT_IP',
-  RATE_LIMIT_EMAIL: 'RATE_LIMIT_EMAIL',
-  RATE_LIMIT_SUBNET: 'RATE_LIMIT_SUBNET',
   REGISTRATION_FAILED: 'REGISTRATION_FAILED',
 });
 
 const REGISTRATION_REASONS = Object.freeze(Object.values(REGISTRATION_REASON));
-
-/** Documento único de configuración editable del motor. */
-const SECURITY_SETTINGS_KEY = 'global';
 
 /** Flujo de trabajo de los intentos de registro. */
 const REVIEW_STATUS = Object.freeze({
@@ -87,38 +81,12 @@ const REVIEW_STATUSES = Object.freeze(Object.values(REVIEW_STATUS));
 /** Señales que marcan un intento como automatizado o sospechoso. */
 const BOT_SIGNAL = Object.freeze({
   CAPTCHA_FAILED: 'captcha_failed',
-  RATE_LIMIT: 'rate_limit',
   BLOCKED: 'blocked',
-  COUNTRY_BLOCKED: 'country_blocked',
   EMPTY_USER_AGENT: 'empty_user_agent',
   DISPOSABLE_EMAIL: 'disposable_email',
 });
 
 const BOT_SIGNALS = Object.freeze(Object.values(BOT_SIGNAL));
-
-/** Acciones registradas en la bitácora del administrador. */
-const ADMIN_ACTION = Object.freeze({
-  SETTINGS_UPDATE: 'settings.update',
-  SETTINGS_RESET: 'settings.reset',
-  COUNTRY_CREATE: 'country.create',
-  COUNTRY_UPDATE: 'country.update',
-  COUNTRY_BULK: 'country.bulk',
-  COUNTRY_DELETE: 'country.delete',
-  BLOCKED_EMAIL_CREATE: 'blocked_email.create',
-  BLOCKED_EMAIL_UPDATE: 'blocked_email.update',
-  BLOCKED_EMAIL_DELETE: 'blocked_email.delete',
-  BLOCKED_IP_CREATE: 'blocked_ip.create',
-  BLOCKED_IP_UPDATE: 'blocked_ip.update',
-  BLOCKED_IP_DELETE: 'blocked_ip.delete',
-  ATTEMPT_REVIEW: 'attempt.review',
-  ATTEMPT_BLOCK: 'attempt.block',
-  ATTEMPT_UNBLOCK: 'attempt.unblock',
-  EXCEPTION_CREATE: 'exception.create',
-  EXCEPTION_UPDATE: 'exception.update',
-  EXCEPTION_DELETE: 'exception.delete',
-  ATTEMPT_BULK_BLOCK: 'attempt.bulk_block',
-  ATTEMPT_PURGE: 'attempt.purge',
-});
 
 module.exports = {
   BLOCK_KIND,
@@ -136,10 +104,8 @@ module.exports = {
   REGISTRATION_DECISIONS,
   REGISTRATION_REASON,
   REGISTRATION_REASONS,
-  SECURITY_SETTINGS_KEY,
   REVIEW_STATUS,
   REVIEW_STATUSES,
   BOT_SIGNAL,
   BOT_SIGNALS,
-  ADMIN_ACTION,
 };

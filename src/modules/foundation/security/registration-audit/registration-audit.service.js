@@ -4,7 +4,6 @@ const { BaseService, HttpError } = require('../../internal');
 const { RegistrationAuditRepository } = require('./registration-audit.repository');
 const { blockedEmailService } = require('../blocked-emails/blocked-email.service');
 const { blockedIpService } = require('../blocked-ips/blocked-ip.service');
-const { getEffectiveSecurityConfig } = require('../security.config');
 const {
   REGISTRATION_DECISION,
   REGISTRATION_DECISIONS,
@@ -308,35 +307,6 @@ class RegistrationAuditService extends BaseService {
     return this.getDetail(id);
   }
 
-  /**
-   * Purga intentos anteriores a una fecha, sin violar la retención mínima:
-   * nunca borra evidencia más nueva que `auditRetentionDays`.
-   */
-  async purge(payload = {}, userId = null) {
-    const before = new Date(payload.before);
-    if (Number.isNaN(before.getTime())) throw HttpError.badRequest('before must be a valid date');
-
-    const { retentionDays, cutoff } = await this.#retention();
-    if (before > cutoff) {
-      throw HttpError.badRequest(
-        `before must be earlier than the retention cutoff (${retentionDays} days, ${cutoff.toISOString()})`,
-      );
-    }
-
-    const filter = { createdAt: { $lt: before } };
-    if (payload.decision !== undefined) filter.decision = payload.decision;
-    if (payload.reviewStatus !== undefined) filter.reviewStatus = payload.reviewStatus;
-
-    const result = await this.repository.purge(filter);
-    this.#invalidateStats();
-    return {
-      deleted: result.deleted,
-      before: before.toISOString(),
-      retentionDays,
-      reviewedBy: userId,
-    };
-  }
-
   async summary() {
     return remembered('security:audit:summary', 15_000, async () => {
       const today = new Date();
@@ -433,13 +403,6 @@ class RegistrationAuditService extends BaseService {
     }
 
     return filter;
-  }
-
-  async #retention() {
-    const config = await getEffectiveSecurityConfig();
-    const retentionDays = Math.max(1, Number(config.auditRetentionDays) || 180);
-    const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
-    return { retentionDays, cutoff };
   }
 
   /** Alcance solicitado por el panel a partir de los datos del intento. */

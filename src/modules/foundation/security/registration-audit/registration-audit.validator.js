@@ -1,2 +1,2 @@
-const { attemptUpdateSchema, attemptBlockSchema, attemptBulkBlockSchema, attemptPurgeSchema } = require('../security.validator');
-module.exports = { attemptUpdateSchema, attemptBlockSchema, attemptBulkBlockSchema, attemptPurgeSchema };
+const { attemptUpdateSchema, attemptBlockSchema, attemptBulkBlockSchema } = require('../security.validator');
+module.exports = { attemptUpdateSchema, attemptBlockSchema, attemptBulkBlockSchema };

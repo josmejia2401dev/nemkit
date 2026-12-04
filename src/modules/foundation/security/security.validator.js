@@ -44,17 +44,6 @@ const blockedIpUpdateSchema = createValidator({
   notes: { type: 'string', trim: true, maxLength: 500 },
 });
 
-/** Configuración del motor: acepta parciales (solo lo que el panel cambia). */
-const settingsUpdateSchema = createValidator({
-  registrationEnabled: { type: 'boolean' },
-  captchaRequired: { type: 'boolean' },
-  rateLimitIp: { type: 'number', min: 1, max: 10000 },
-  rateLimitEmail: { type: 'number', min: 1, max: 10000 },
-  rateLimitSubnet: { type: 'number', min: 1, max: 10000 },
-  rateLimitWindowMs: { type: 'number', min: 60000, max: 86400000 },
-  auditRetentionDays: { type: 'number', min: 1, max: 3650 },
-});
-
 /** Alta individual (`code`) o masiva (`codes` como lista o texto pegado). */
 const countryCreateSchema = createValidator({
   code: { type: 'string', trim: true, uppercase: true, maxLength: 64 },
@@ -97,12 +86,6 @@ const attemptBulkBlockSchema = createValidator({
   notes: { type: 'string', trim: true, maxLength: 300 },
 });
 
-const attemptPurgeSchema = createValidator({
-  before: { type: 'date', required: true },
-  decision: { type: 'string', enum: ['allowed', 'rejected', 'blocked'] },
-  reviewStatus: { type: 'string', enum: REVIEW_STATUSES },
-});
-
 const exceptionCreateSchema = createValidator({
   kind: { type: 'string', required: true, enum: EXCEPTION_KINDS },
   value: { type: 'string', required: true, trim: true, minLength: 3, maxLength: 254 },
@@ -121,14 +104,12 @@ module.exports = {
   blockedEmailUpdateSchema,
   blockedIpCreateSchema,
   blockedIpUpdateSchema,
-  settingsUpdateSchema,
   countryCreateSchema,
   countryUpdateSchema,
   countryBulkSchema,
   attemptUpdateSchema,
   attemptBlockSchema,
   attemptBulkBlockSchema,
-  attemptPurgeSchema,
   exceptionCreateSchema,
   exceptionUpdateSchema,
 };

@@ -31,12 +31,6 @@ class RegistrationAuditRepository extends MongoRepository {
     );
   }
 
-  /** Purga definitiva (no soft delete): la evidencia se elimina por política. */
-  async purge(filter) {
-    const result = await this.model.deleteMany(filter);
-    return { deleted: result.deletedCount ?? 0 };
-  }
-
   /** Conteos agrupados por motivo, país y señal. */
   stats(filter) {
     const pipeline = this.model.aggregate([

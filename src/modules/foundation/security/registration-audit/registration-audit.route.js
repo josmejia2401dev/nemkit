@@ -4,6 +4,7 @@ const router = express.Router();
 router.get('/registrations/export', c.exportRegistrations.bind(c));
 router.get('/registrations/stats', c.registrationStats.bind(c));
 router.post('/registrations/bulk-block', c.bulkBlockRegistrations.bind(c));
+router.post('/registrations/purge', c.purgeRegistrations.bind(c));
 router.post('/registrations/:id/block', c.blockRegistration.bind(c));
 router.post('/registrations/:id/unblock', c.unblockRegistration.bind(c));
 router.get('/registrations', c.listRegistrations.bind(c));

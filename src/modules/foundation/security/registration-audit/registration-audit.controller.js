@@ -2,7 +2,7 @@
 
 const { success, paginated } = require('../../internal');
 const { registrationAuditService } = require('./registration-audit.service');
-const { attemptUpdateSchema, attemptBlockSchema, attemptBulkBlockSchema } = require('./registration-audit.validator');
+const { attemptUpdateSchema, attemptBlockSchema, attemptBulkBlockSchema, attemptPurgeSchema } = require('./registration-audit.validator');
 const { payload } = require('../security.payload');
 
 class RegistrationAuditController {
@@ -81,6 +81,17 @@ async bulkBlockRegistrations(req, res, next) {
       if (!data) return;
       const result = await registrationAuditService.bulkBlock(data, req.user.id);
       return success(res, result, 'Indicadores bloqueados');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+async purgeRegistrations(req, res, next) {
+    try {
+      const data = payload(attemptPurgeSchema, req, res);
+      if (!data) return;
+      const result = await registrationAuditService.purge(data);
+      return success(res, result, 'Intentos eliminados');
     } catch (error) {
       next(error);
     }

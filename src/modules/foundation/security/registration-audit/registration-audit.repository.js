@@ -31,6 +31,12 @@ class RegistrationAuditRepository extends MongoRepository {
     );
   }
 
+  /** Elimina intentos de forma definitiva (limpieza manual del panel). */
+  async purge(filter) {
+    const result = await this.model.deleteMany(filter);
+    return { deleted: result.deletedCount ?? 0 };
+  }
+
   /** Conteos agrupados por motivo, país y señal. */
   stats(filter) {
     const pipeline = this.model.aggregate([

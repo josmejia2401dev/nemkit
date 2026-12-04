@@ -86,6 +86,11 @@ const attemptBulkBlockSchema = createValidator({
   notes: { type: 'string', trim: true, maxLength: 300 },
 });
 
+const attemptPurgeSchema = createValidator({
+  ids: { type: 'array' },
+  all: { type: 'boolean' },
+});
+
 const exceptionCreateSchema = createValidator({
   kind: { type: 'string', required: true, enum: EXCEPTION_KINDS },
   value: { type: 'string', required: true, trim: true, minLength: 3, maxLength: 254 },
@@ -110,6 +115,7 @@ module.exports = {
   attemptUpdateSchema,
   attemptBlockSchema,
   attemptBulkBlockSchema,
+  attemptPurgeSchema,
   exceptionCreateSchema,
   exceptionUpdateSchema,
 };

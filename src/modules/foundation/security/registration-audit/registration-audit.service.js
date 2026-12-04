@@ -307,6 +307,29 @@ class RegistrationAuditService extends BaseService {
     return this.getDetail(id);
   }
 
+  /**
+   * Limpieza manual: borra los intentos seleccionados o todos.
+   * No hay retención automática; el admin decide cuándo limpiar.
+   */
+  async purge(payload = {}) {
+    const all = payload.all === true;
+    const ids = Array.isArray(payload.ids)
+      ? payload.ids.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+      : [];
+
+    if (!all && !ids.length) {
+      throw HttpError.badRequest('ids or all is required');
+    }
+    if (!all && ids.length > MAX_BULK) {
+      throw HttpError.badRequest(`At most ${MAX_BULK} ids per request`);
+    }
+
+    const filter = all ? {} : { _id: { $in: ids } };
+    const result = await this.repository.purge(filter);
+    this.#invalidateStats();
+    return { deleted: result.deleted };
+  }
+
   async summary() {
     return remembered('security:audit:summary', 15_000, async () => {
       const today = new Date();

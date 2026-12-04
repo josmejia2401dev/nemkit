@@ -98,3 +98,34 @@ test('ignora cf-connecting-ip cuando no hay proxy confiable', () => {
     assert.equal(resolveClientIp(req), '172.17.0.1');
   });
 });
+
+test('prioriza cf-connecting-ip sobre el salto Cloudflare de x-forwarded-for', () => {
+  withEnv({ SECURITY_TRUST_PROXY: 'true' }, () => {
+    const req = request({
+      'cf-connecting-ip': '190.85.1.2',
+      'x-forwarded-for': '190.85.1.2, 104.23.211.73',
+    }, '10.0.0.8');
+    assert.equal(resolveClientIp(req), '190.85.1.2');
+  });
+});
+
+test('usa true-client-ip cuando falta cf-connecting-ip', () => {
+  withEnv({ SECURITY_TRUST_PROXY: 'true' }, () => {
+    const req = request({
+      'true-client-ip': '2806:1080::1',
+      'x-forwarded-for': '104.23.211.73',
+    }, '10.0.0.8');
+    assert.equal(resolveClientIp(req), '2806:1080::1');
+  });
+});
+
+test('descarta cabeceras de borde con valores privados o invalidos', () => {
+  withEnv({ SECURITY_TRUST_PROXY: 'true' }, () => {
+    const req = request({
+      'cf-connecting-ip': '10.0.0.4',
+      'true-client-ip': 'no-es-ip',
+      'x-forwarded-for': '181.49.1.1, 104.23.211.73',
+    }, '10.0.0.8');
+    assert.equal(resolveClientIp(req), '181.49.1.1');
+  });
+});

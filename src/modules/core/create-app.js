@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { createRateLimiter } = require('../security/rate-limiter');
-const { isTrustedProxy } = require('../security/ip');
+const { isTrustedProxy, resolveClientIp } = require('../security/ip');
 
 /**
  * @module core/createApp
@@ -52,6 +52,23 @@ const createApp = (options = {}) => {
   // misma IP que el motor de seguridad.
   if (opts.trustProxy) {
     app.set('trust proxy', isTrustedProxy);
+  }
+
+  // `req.ip` es la fuente de logs, rate limit y auditoría. Express no puede
+  // resolverlo bien cuando el borde es público (Cloudflare en Render), así que
+  // se fija una sola vez con el mismo resolvedor del motor de seguridad.
+  if (opts.trustProxy) {
+    app.use((req, _res, next) => {
+      const ip = resolveClientIp(req, { trustProxy: true });
+      if (ip && ip !== req.ip) {
+        Object.defineProperty(req, 'ip', {
+          value: ip,
+          enumerable: true,
+          configurable: true,
+        });
+      }
+      next();
+    });
   }
 
   // Informational root endpoint (health/liveness + build info).

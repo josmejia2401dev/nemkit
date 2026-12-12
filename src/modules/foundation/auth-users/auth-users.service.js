@@ -14,6 +14,7 @@ const {
   safeEqual,
   sendVerificationEmail,
 } = require('../auth-otp/otp.service');
+const { sendPasswordResetEmail } = require('../auth-reset/password-reset.email');
 const { registrationSecurity } = require('../security/registration-security.service');
 const { blockedEmailService } = require('../security/blocked-emails/blocked-email.service');
 const { blockedIpService } = require('../security/blocked-ips/blocked-ip.service');
@@ -202,6 +203,23 @@ class AuthService {
     });
 
     getLogger().info('Password reset requested', { userId: user.id });
+
+    // El correo no debe romper el contrato neutro: si falla, se registra y la
+    // respuesta sigue siendo la misma para no revelar la cuenta.
+    try {
+      await sendPasswordResetEmail({
+        email: user.email,
+        fullName: user.fullName,
+        token: resetToken,
+        audience: 'web',
+        expiresAt: expires,
+      });
+    } catch (error) {
+      getLogger().warn('Could not send password reset email', {
+        userId: user.id,
+        code: error?.code ?? 'EMAIL_SEND_FAILED',
+      });
+    }
 
     // MVP/dev: se retorna el token para poder probar el flujo sin email.
     const response = { message: 'If the email exists, a reset link has been sent' };

@@ -7,6 +7,7 @@ const { employeesService } = require('../employees/employees.service');
 const { usersService } = require('../users/users.service');
 const { tokensService } = require('../tokens/tokens.service');
 const { blockedEmailService } = require('../security/blocked-emails/blocked-email.service');
+const { sendPasswordResetEmail } = require('../auth-reset/password-reset.email');
 const { blockedIpService } = require('../security/blocked-ips/blocked-ip.service');
 const { EMPLOYEE_ROLE_TO_USER_ROLES, EMPLOYEE_STATUS } = require('../foundation.constants');
 
@@ -101,6 +102,21 @@ class AuthEmployeeService {
       'security.passwordResetExpires': expires,
     });
     getLogger().info('Employee password reset requested', { employeeId: employee.id });
+
+    try {
+      await sendPasswordResetEmail({
+        email: employee.email,
+        fullName: employee.name,
+        token: resetToken,
+        audience: 'employee',
+        expiresAt: expires,
+      });
+    } catch (error) {
+      getLogger().warn('Could not send employee password reset email', {
+        employeeId: employee.id,
+        code: error?.code ?? 'EMAIL_SEND_FAILED',
+      });
+    }
 
     const response = { message: 'If the email exists, a reset link has been sent' };
     if (getEnv().NODE_ENV !== 'production') response.resetToken = resetToken;

@@ -20,6 +20,7 @@ const { DEFAULT_REQUEST_TIMEOUT_MS } = require('../resilience/constants');
  * @param {number} [params.port=3000]
  * @param {string} [params.host='localhost']
  * @param {number} [params.requestTimeoutMs=45000] — timeout duro HTTP (recepción y request)
+ * @param {number} [params.shutdownTimeoutMs=10000] — tiempo máximo del apagado forzado
  * @returns {Promise<http.Server>}
  */
 const createServer = async ({
@@ -29,6 +30,7 @@ const createServer = async ({
   port = 3000,
   host = 'localhost',
   requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+  shutdownTimeoutMs = 10000,
 }) => {
   const log = logger ?? console;
   const server = http.createServer(app);
@@ -51,7 +53,7 @@ const createServer = async ({
     setTimeout(() => {
       log.error?.('Forced shutdown after timeout');
       process.exit(1);
-    }, 10000).unref();
+    }, Math.max(1, Number(shutdownTimeoutMs) || 10000)).unref();
   };
 
   process.on('SIGTERM', () => shutdown('SIGTERM'));

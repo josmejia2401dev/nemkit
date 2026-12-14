@@ -3,6 +3,7 @@
 const { BaseRepository } = require('./base-repository');
 const { RECORD_STATUS } = require('./platform-schema');
 const { UniqueNumberUtil } = require('../helpers/unique-number.util');
+const { resolveDefaultQueryTimeoutMs } = require('./mongo-query');
 
 /**
  * @module data/MongoRepository
@@ -29,7 +30,7 @@ class MongoRepository extends BaseRepository {
     super();
     if (!model) throw new Error('MongoRepository: model is required');
     this.model = model;
-    this.queryTimeoutMs = options.queryTimeoutMs ?? 30000;
+    this.queryTimeoutMs = options.queryTimeoutMs ?? resolveDefaultQueryTimeoutMs();
   }
 
   /** @private — Aplica timeout a una query Mongoose */

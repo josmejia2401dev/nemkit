@@ -36,11 +36,13 @@ class MongoClient {
    * @param {number} [options.maxRetries=Infinity] — tope opcional de intentos (el presupuesto de tiempo manda)
    * @param {number} [options.retryDelayMs=1000] — backoff base
    * @param {number} [options.maxRetryDelayMs=5000] — backoff máximo
+   * @param {number} [options.retryMinRemainingMs=500] — ventana mínima antes del deadline
    * @param {number} [options.requestTimeoutMs=45000] — timeout del request
    * @param {number} [options.retryMarginMs=5000] — margen antes del timeout
    * @param {number} [options.serverSelectionTimeoutMS=20000]
    * @param {number} [options.connectTimeoutMS=25000]
    * @param {number} [options.socketTimeoutMS=45000]
+   * @param {number} [options.bufferTimeoutMs=10000]
    * @param {number} [options.maxPoolSize=10]
    * @param {number} [options.minPoolSize=1]
    * @param {boolean} [options.tls=false]
@@ -54,11 +56,13 @@ class MongoClient {
       maxRetries: Infinity,
       retryDelayMs: DEFAULT_RETRY_BASE_DELAY_MS,
       maxRetryDelayMs: DEFAULT_RETRY_MAX_DELAY_MS,
+      retryMinRemainingMs: 500,
       requestTimeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
       retryMarginMs: DEFAULT_RETRY_MARGIN_MS,
       serverSelectionTimeoutMS: 20000,
       connectTimeoutMS: 25000,
       socketTimeoutMS: 45000,
+      bufferTimeoutMs: 10000,
       maxPoolSize: 10,
       minPoolSize: 1,
       tls: false,
@@ -103,6 +107,7 @@ class MongoClient {
       serverSelectionTimeoutMS: Math.max(500, Math.min(this.#opts.serverSelectionTimeoutMS, remainingMs)),
       connectTimeoutMS: Math.max(500, Math.min(this.#opts.connectTimeoutMS, remainingMs)),
       socketTimeoutMS: this.#opts.socketTimeoutMS,
+      bufferTimeoutMS: this.#opts.bufferTimeoutMs,
       // Node 18.13+ defaults autoSelectFamily to true (Happy Eyeballs:
       // races IPv4/IPv6). In containers and networks that advertise IPv6
       // but don't route it well (Docker, Render), this causes intermittent
@@ -154,6 +159,7 @@ class MongoClient {
       startedAt: options.startedAt,
       baseDelayMs: this.#opts.retryDelayMs,
       maxDelayMs: this.#opts.maxRetryDelayMs,
+      minRemainingMs: this.#opts.retryMinRemainingMs,
       maxAttempts: this.#opts.maxRetries,
       onRetry: ({ error, attempt, delayMs, elapsedMs, remainingMs }) => {
         this.#log('warn', `MongoDB connection failed; retrying in ${delayMs}ms`, {

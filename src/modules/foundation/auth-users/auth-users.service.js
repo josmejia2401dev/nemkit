@@ -191,9 +191,13 @@ class AuthService {
    * En un entorno real, el token se enviaría por email; aquí se retorna para MVP/dev.
    */
   async forgotPassword(email) {
-    const user = await usersService.findByEmail(email);
+    const normalizedEmail = String(email ?? '').trim().toLowerCase();
+    const user = await usersService.findByEmail(normalizedEmail);
     // Respuesta neutra siempre — no filtrar existencia de cuentas.
-    if (!user) return { message: 'If the email exists, a reset link has been sent' };
+    if (!user) {
+      getLogger().info('Password reset requested', { found: false, emailSent: false });
+      return { message: 'If the email exists, a reset link has been sent' };
+    }
 
     const resetToken = crypto.randomBytes(32).toString('hex');
     const expires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
@@ -202,22 +206,29 @@ class AuthService {
       'security.passwordResetExpires': expires,
     });
 
-    getLogger().info('Password reset requested', { userId: user.id });
-
     // El correo no debe romper el contrato neutro: si falla, se registra y la
     // respuesta sigue siendo la misma para no revelar la cuenta.
+    let emailSent = false;
     try {
-      await sendPasswordResetEmail({
+      emailSent = await sendPasswordResetEmail({
         email: user.email,
         fullName: user.fullName,
         token: resetToken,
         audience: 'web',
         expiresAt: expires,
       });
+      getLogger().info('Password reset requested', {
+        userId: user.id,
+        found: true,
+        emailSent,
+      });
     } catch (error) {
       getLogger().warn('Could not send password reset email', {
         userId: user.id,
+        found: true,
+        emailSent: false,
         code: error?.code ?? 'EMAIL_SEND_FAILED',
+        error: error?.message,
       });
     }
 

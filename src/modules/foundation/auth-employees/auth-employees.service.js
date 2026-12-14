@@ -92,8 +92,12 @@ class AuthEmployeeService {
   }
 
   async forgotPassword(email) {
-    const employee = await employeesService.findByEmailWithPassword(String(email ?? '').trim().toLowerCase());
-    if (!employee) return { message: 'If the email exists, a reset link has been sent' };
+    const normalizedEmail = String(email ?? '').trim().toLowerCase();
+    const employee = await employeesService.findByEmailWithPassword(normalizedEmail);
+    if (!employee) {
+      getLogger().info('Employee password reset requested', { found: false, emailSent: false });
+      return { message: 'If the email exists, a reset link has been sent' };
+    }
 
     const resetToken = crypto.randomBytes(32).toString('hex');
     const expires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
@@ -101,20 +105,28 @@ class AuthEmployeeService {
       'security.passwordResetToken': resetToken,
       'security.passwordResetExpires': expires,
     });
-    getLogger().info('Employee password reset requested', { employeeId: employee.id });
 
+    let emailSent = false;
     try {
-      await sendPasswordResetEmail({
+      emailSent = await sendPasswordResetEmail({
         email: employee.email,
         fullName: employee.name,
         token: resetToken,
         audience: 'employee',
         expiresAt: expires,
       });
+      getLogger().info('Employee password reset requested', {
+        employeeId: employee.id,
+        found: true,
+        emailSent,
+      });
     } catch (error) {
       getLogger().warn('Could not send employee password reset email', {
         employeeId: employee.id,
+        found: true,
+        emailSent: false,
         code: error?.code ?? 'EMAIL_SEND_FAILED',
+        error: error?.message,
       });
     }
 

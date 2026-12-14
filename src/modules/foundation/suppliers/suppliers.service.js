@@ -2,6 +2,7 @@
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../internal');
 const { paginationOptions } = require('../query.utils');
+const { limitsService } = require('../limits/limits.service');
 const { SuppliersRepository } = require('./suppliers.repository');
 const { CUSTOMER_STATUS, CUSTOMER_STATUSES } = require('../foundation.constants');
 
@@ -41,6 +42,7 @@ class SuppliersService extends BaseService {
   }
 
   async create(data, userId) {
+    await limitsService.assertCanCreate(userId, 'contacts');
     await this.#assertDocumentAvailable(userId, data.documentNumber);
     return this.repository.create({
       ...data,

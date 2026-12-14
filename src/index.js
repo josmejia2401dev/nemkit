@@ -26,6 +26,7 @@ const queue = require('./modules/queue');
 const seeds = require('./modules/seeds');
 const events = require('./modules/events');
 const system = require('./modules/system');
+const resilience = require('./modules/resilience');
 const foundation = require('./modules/foundation');
 
 // Expose underlying libs for direct access
@@ -81,10 +82,13 @@ module.exports = {
   // System
   ...system,
 
+  // Resilience (reintentos custom de conexión a BD y timeout de request)
+  ...resilience,
+
   // Foundation (opt-in factory; does not start a server or connect Mongo)
   createFoundation: foundation.createFoundation,
   foundation,
 
   // Named module access
-  modules: { core, data, http, security, observability, logs, cache, helpers, validators, storage, queue, seeds, events, system, foundation },
+  modules: { core, data, http, security, observability, logs, cache, helpers, validators, storage, queue, seeds, events, system, resilience, foundation },
 };

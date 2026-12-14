@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('http');
+const { DEFAULT_REQUEST_TIMEOUT_MS } = require('../resilience/constants');
 
 /**
  * @module core/createServer
@@ -18,11 +19,24 @@ const http = require('http');
  * @param {Object} [params.logger]
  * @param {number} [params.port=3000]
  * @param {string} [params.host='localhost']
+ * @param {number} [params.requestTimeoutMs=45000] — timeout duro HTTP (recepción y request)
  * @returns {Promise<http.Server>}
  */
-const createServer = async ({ app, mongo, logger, port = 3000, host = 'localhost' }) => {
+const createServer = async ({
+  app,
+  mongo,
+  logger,
+  port = 3000,
+  host = 'localhost',
+  requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+}) => {
   const log = logger ?? console;
   const server = http.createServer(app);
+  // Alinea el timeout del servidor HTTP con el timeout de Express (45 s).
+  if (Number(requestTimeoutMs) > 0) {
+    server.requestTimeout = requestTimeoutMs;
+    server.headersTimeout = requestTimeoutMs;
+  }
 
   // Graceful shutdown
   const shutdown = async (signal) => {
@@ -45,7 +59,7 @@ const createServer = async ({ app, mongo, logger, port = 3000, host = 'localhost
 
   // Connect database
   log.info?.('Connecting to MongoDB...');
-  await mongo.connect();
+  await mongo.connect({ timeoutMs: Number(requestTimeoutMs) > 0 ? requestTimeoutMs : undefined });
 
   // Start listening
   return new Promise((resolve, reject) => {

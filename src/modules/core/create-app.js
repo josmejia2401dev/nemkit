@@ -3,6 +3,8 @@
 const express = require('express');
 const { createRateLimiter } = require('../security/rate-limiter');
 const { isTrustedProxy, resolveClientIp } = require('../security/ip');
+const { createRequestTimeoutMiddleware } = require('../resilience/request-timeout');
+const { DEFAULT_REQUEST_TIMEOUT_MS } = require('../resilience/constants');
 
 /**
  * @module core/createApp
@@ -23,6 +25,7 @@ const DEFAULT_OPTIONS = {
   appName: 'app',
   appVersion: null,
   environment: process.env.NODE_ENV ?? 'development',
+  requestTimeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
 };
 
 /**
@@ -36,6 +39,7 @@ const DEFAULT_OPTIONS = {
  * @param {string} [options.appName='app'] — shown in the root endpoint
  * @param {string} [options.appVersion] — shown in the root endpoint
  * @param {string} [options.environment] — shown in the root endpoint (defaults to NODE_ENV)
+ * @param {number} [options.requestTimeoutMs=45000] — timeout duro del request (0 lo desactiva)
  * @returns {import('express').Application}
  */
 const createApp = (options = {}) => {
@@ -43,6 +47,12 @@ const createApp = (options = {}) => {
   const skipSet = new Set(opts.skipPaths);
 
   const app = express();
+
+  // Timeout duro del request (45 s por defecto). El patrón de reintento a BD
+  // usa `req.requestStartedAt` y su propio margen antes de este límite.
+  if (Number(opts.requestTimeoutMs) > 0) {
+    app.use(createRequestTimeoutMiddleware({ timeoutMs: opts.requestTimeoutMs }));
+  }
 
   // La API siempre vive detrás de un proxy (Render/Cloudflare, Tailscale o
   // Docker): se confía en los saltos privados para que `req.protocol` y

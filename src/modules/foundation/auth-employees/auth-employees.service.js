@@ -9,6 +9,7 @@ const { tokensService } = require('../tokens/tokens.service');
 const { blockedEmailService } = require('../security/blocked-emails/blocked-email.service');
 const { sendPasswordResetEmail } = require('../auth-reset/password-reset.email');
 const { blockedIpService } = require('../security/blocked-ips/blocked-ip.service');
+const { registrationSecurity } = require('../security/registration-security.service');
 const { EMPLOYEE_ROLE_TO_USER_ROLES, EMPLOYEE_STATUS } = require('../foundation.constants');
 
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -22,48 +23,62 @@ const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
  */
 class AuthEmployeeService {
   async login(email, password, deviceInfo = {}) {
-    const normalized = String(email ?? '').trim().toLowerCase();
-    const employee = await employeesService.findByEmailWithPassword(normalized);
-    if (!employee) throw HttpError.unauthorized('Invalid credentials');
-    if (employee.recordStatus !== 'active' || employee.status !== EMPLOYEE_STATUS.ACTIVE) {
-      throw HttpError.forbidden('Employee account inactive');
-    }
-    await assertNotSecurityBlocked(employee.email, deviceInfo.ip);
-
-    if (employee.security?.lockedUntil && new Date(employee.security.lockedUntil) > new Date()) {
-      const min = Math.ceil((new Date(employee.security.lockedUntil) - new Date()) / 60000);
-      throw new HttpError(429, `Account locked. Try again in ${min} minutes`);
-    }
-
-    const valid = await comparePassword(password, employee.passwordHash);
-    if (!valid) {
-      const attempts = (employee.security?.loginAttempts ?? 0) + 1;
-      if (attempts >= MAX_LOGIN_ATTEMPTS) {
-        const lockedAt = new Date();
-        await employeesService.updateLoginSecurity(employee.id, {
-          'security.loginAttempts': 0,
-          'security.lastLockedAt': lockedAt,
-          'security.lockedUntil': new Date(lockedAt.getTime() + LOCK_DURATION_MS),
-        });
-        throw new HttpError(429, 'Account locked for 15 minutes');
-      }
-      await employeesService.updateLoginSecurity(employee.id, { 'security.loginAttempts': attempts });
-      throw HttpError.unauthorized(`Invalid credentials. ${MAX_LOGIN_ATTEMPTS - attempts} attempts remaining`);
-    }
-
-    await employeesService.updateLoginSecurity(employee.id, {
-      'security.loginAttempts': 0,
-      'security.lockedUntil': null,
-      'security.lastLoginAt': new Date(),
+    const attempt = await registrationSecurity.assertAllowed({
+      email,
+      ip: deviceInfo.ip,
+      userAgent: deviceInfo.userAgent,
+      turnstileToken: deviceInfo.turnstileToken,
+      requestPath: '/foundation/auth/employees/login',
     });
 
-    const { accessToken, refreshToken } = await this.#createTokens(employee, deviceInfo);
-    return {
-      user: this.#publicEmployee(employee),
-      company: await this.#company(employee.userId),
-      accessToken,
-      refreshToken,
-    };
+    try {
+      const normalized = String(email ?? '').trim().toLowerCase();
+      const employee = await employeesService.findByEmailWithPassword(normalized);
+      if (!employee) throw HttpError.unauthorized('Invalid credentials');
+      if (employee.recordStatus !== 'active' || employee.status !== EMPLOYEE_STATUS.ACTIVE) {
+        throw HttpError.forbidden('Employee account inactive');
+      }
+      await assertNotSecurityBlocked(employee.email, deviceInfo.ip);
+
+      if (employee.security?.lockedUntil && new Date(employee.security.lockedUntil) > new Date()) {
+        const min = Math.ceil((new Date(employee.security.lockedUntil) - new Date()) / 60000);
+        throw new HttpError(429, `Account locked. Try again in ${min} minutes`);
+      }
+
+      const valid = await comparePassword(password, employee.passwordHash);
+      if (!valid) {
+        const attempts = (employee.security?.loginAttempts ?? 0) + 1;
+        if (attempts >= MAX_LOGIN_ATTEMPTS) {
+          const lockedAt = new Date();
+          await employeesService.updateLoginSecurity(employee.id, {
+            'security.loginAttempts': 0,
+            'security.lastLockedAt': lockedAt,
+            'security.lockedUntil': new Date(lockedAt.getTime() + LOCK_DURATION_MS),
+          });
+          throw new HttpError(429, 'Account locked for 15 minutes');
+        }
+        await employeesService.updateLoginSecurity(employee.id, { 'security.loginAttempts': attempts });
+        throw HttpError.unauthorized(`Invalid credentials. ${MAX_LOGIN_ATTEMPTS - attempts} attempts remaining`);
+      }
+
+      await employeesService.updateLoginSecurity(employee.id, {
+        'security.loginAttempts': 0,
+        'security.lockedUntil': null,
+        'security.lastLoginAt': new Date(),
+      });
+
+      const { accessToken, refreshToken } = await this.#createTokens(employee, deviceInfo);
+      await registrationSecurity.recordAllowed(attempt, employee.id);
+      return {
+        user: this.#publicEmployee(employee),
+        company: await this.#company(employee.userId),
+        accessToken,
+        refreshToken,
+      };
+    } catch (error) {
+      await registrationSecurity.recordFailedCreation(attempt, error);
+      throw error;
+    }
   }
 
   async refresh(refreshTokenStr, deviceInfo = {}) {

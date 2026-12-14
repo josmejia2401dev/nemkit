@@ -105,47 +105,61 @@ class AuthService {
   }
 
   async login(email, password, deviceInfo = {}) {
-    const user = await usersService.findByEmail(email);
-    if (!user) throw HttpError.unauthorized('Invalid credentials');
-    if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
-    await assertNotSecurityBlocked(user.email, deviceInfo.ip);
+    const attempt = await registrationSecurity.assertAllowed({
+      email,
+      ip: deviceInfo.ip,
+      userAgent: deviceInfo.userAgent,
+      turnstileToken: deviceInfo.turnstileToken,
+      requestPath: '/foundation/auth/users/login',
+    });
 
-    if (user.security?.lockedUntil && new Date(user.security.lockedUntil) > new Date()) {
-      const min = Math.ceil((new Date(user.security.lockedUntil) - new Date()) / 60000);
-      throw new HttpError(429, `Account locked. Try again in ${min} minutes`);
-    }
+    try {
+      const user = await usersService.findByEmail(email);
+      if (!user) throw HttpError.unauthorized('Invalid credentials');
+      if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
+      await assertNotSecurityBlocked(user.email, deviceInfo.ip);
 
-    const valid = await comparePassword(password, user.passwordHash);
-    if (!valid) {
-      const attempts = (user.security?.loginAttempts ?? 0) + 1;
-      if (attempts >= MAX_LOGIN_ATTEMPTS) {
-        const lockedAt = new Date();
-        await usersService.updateLoginSecurity(user.id, {
-          'security.loginAttempts': 0,
-          'security.lastLockedAt': lockedAt,
-          'security.lockedUntil': new Date(lockedAt.getTime() + LOCK_DURATION_MS),
-        });
-        throw new HttpError(429, `Account locked for 15 minutes`);
+      if (user.security?.lockedUntil && new Date(user.security.lockedUntil) > new Date()) {
+        const min = Math.ceil((new Date(user.security.lockedUntil) - new Date()) / 60000);
+        throw new HttpError(429, `Account locked. Try again in ${min} minutes`);
       }
-      await usersService.updateLoginSecurity(user.id, { 'security.loginAttempts': attempts });
-      throw HttpError.unauthorized(`Invalid credentials. ${MAX_LOGIN_ATTEMPTS - attempts} attempts remaining`);
-    }
 
-    if (isEmailVerificationEnabled() && user.emailVerified !== true) {
-      throw new HttpError(403, 'Email is not verified', {
-        code: 'EMAIL_NOT_VERIFIED',
-      });
-    }
+      const valid = await comparePassword(password, user.passwordHash);
+      if (!valid) {
+        const attempts = (user.security?.loginAttempts ?? 0) + 1;
+        if (attempts >= MAX_LOGIN_ATTEMPTS) {
+          const lockedAt = new Date();
+          await usersService.updateLoginSecurity(user.id, {
+            'security.loginAttempts': 0,
+            'security.lastLockedAt': lockedAt,
+            'security.lockedUntil': new Date(lockedAt.getTime() + LOCK_DURATION_MS),
+          });
+          throw new HttpError(429, `Account locked for 15 minutes`);
+        }
+        await usersService.updateLoginSecurity(user.id, { 'security.loginAttempts': attempts });
+        throw HttpError.unauthorized(`Invalid credentials. ${MAX_LOGIN_ATTEMPTS - attempts} attempts remaining`);
+      }
 
-    await usersService.updateLoginSecurity(user.id, { 'security.loginAttempts': 0, 'security.lockedUntil': null, 'security.lastLoginAt': new Date() });
-    const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
-    return {
-      user: this.#publicUser(user),
-      company: await this.#company(user),
-      accessToken,
-      refreshToken,
-      mustChangePassword: user.security?.mustChangePassword ?? false,
-    };
+      if (isEmailVerificationEnabled() && user.emailVerified !== true) {
+        throw new HttpError(403, 'Email is not verified', {
+          code: 'EMAIL_NOT_VERIFIED',
+        });
+      }
+
+      await usersService.updateLoginSecurity(user.id, { 'security.loginAttempts': 0, 'security.lockedUntil': null, 'security.lastLoginAt': new Date() });
+      const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
+      await registrationSecurity.recordAllowed(attempt, user.id);
+      return {
+        user: this.#publicUser(user),
+        company: await this.#company(user),
+        accessToken,
+        refreshToken,
+        mustChangePassword: user.security?.mustChangePassword ?? false,
+      };
+    } catch (error) {
+      await registrationSecurity.recordFailedCreation(attempt, error);
+      throw error;
+    }
   }
 
   async refresh(refreshTokenStr, deviceInfo = {}) {

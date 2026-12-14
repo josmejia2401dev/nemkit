@@ -36,9 +36,13 @@ class AuthController {
 
   async login(req, res, next) {
     try {
-      const { email, password } = check(loginSchema, req, res) ?? {};
-      if (!email || !password) return;
-      const result = await this.service.login(email, password, this.#device(req));
+      const payload = check(loginSchema, req, res);
+      if (!payload) return;
+      const { email, password, turnstileToken } = payload;
+      const result = await this.service.login(email, password, {
+        ...this.#device(req),
+        turnstileToken,
+      });
       return success(res, result, 'Login successful');
     } catch (err) { next(err); }
   }

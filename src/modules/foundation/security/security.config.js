@@ -17,9 +17,10 @@ function read(name, fallback = undefined) {
 }
 
 /**
- * Configuración del motor de seguridad de registro.
+ * Configuración del motor de seguridad de autenticación (registro e inicio de
+ * sesión).
  *
- * El registro siempre está activo y Turnstile siempre se exige: no hay
+ * La capa siempre está activa y Turnstile siempre se exige: no hay
  * interruptores. La lista de países permitidos vive en la base
  * (`foundation_security_countries`) y se administra desde el panel.
  */
@@ -37,13 +38,13 @@ function getSecurityConfig() {
 
 /**
  * Falla al arrancar si el captcha no está configurado: sin Turnstile no hay
- * registro, porque es parte obligatoria del flujo.
+ * registro ni inicio de sesión, porque es parte obligatoria del flujo.
  */
 function assertTurnstileConfigured() {
   const config = getSecurityConfig();
   if (!config.turnstile.secret) {
     throw new Error(
-      'TURNSTILE_SECRET_KEY es obligatorio: el registro no puede funcionar sin captcha.',
+      'TURNSTILE_SECRET_KEY es obligatorio: el registro y el inicio de sesión no pueden funcionar sin captcha.',
     );
   }
   return config;
@@ -52,9 +53,9 @@ function assertTurnstileConfigured() {
 /**
  * Resolución efectiva: configuración del código + países permitidos de la base.
  *
- * Se cachea 30 s porque corre en cada intento de registro. Cualquier escritura
+ * Se cachea 30 s porque corre en cada intento de autenticación. Cualquier escritura
  * del panel llama a `invalidateSecurityConfig()`. Si la base falla se mantiene
- * la lista por defecto (CO): el registro nunca depende del panel.
+ * la lista por defecto (CO): la autenticación nunca depende del panel.
  */
 const CACHE_TTL_MS = 30 * 1000;
 const FAILURE_TTL_MS = 5 * 1000;

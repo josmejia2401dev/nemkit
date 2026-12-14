@@ -1,6 +1,7 @@
 'use strict';
 
 const { success } = require('../internal');
+const { resolveClientIp } = require('../security/request-context');
 const { authEmployeeService } = require('./auth-employees.service');
 const {
   loginSchema,
@@ -25,8 +26,11 @@ class AuthEmployeeController {
     try {
       const payload = check(loginSchema, req, res);
       if (!payload) return;
-      const { email, password } = payload;
-      const result = await this.service.login(email, password, this.#device(req));
+      const { email, password, turnstileToken } = payload;
+      const result = await this.service.login(email, password, {
+        ...this.#device(req),
+        turnstileToken,
+      });
       return success(res, result, 'Login successful');
     } catch (err) { next(err); }
   }
@@ -61,7 +65,8 @@ class AuthEmployeeController {
 
   #device(req) {
     return {
-      ip: typeof req.ip === 'string' ? req.ip.slice(0, 45) : null,
+      ip: resolveClientIp(req),
+      requestId: req.requestId ?? null,
       userAgent: typeof req.headers['user-agent'] === 'string'
         ? req.headers['user-agent'].slice(0, 512)
         : null,

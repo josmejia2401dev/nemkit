@@ -55,9 +55,10 @@ function countryFromGeoip(ip) {
 
 class RegistrationSecurityService {
   /**
-   * Evalúa un intento de registro y lanza HttpError si debe rechazarse.
+   * Evalúa un intento de registro o inicio de sesión y lanza HttpError si debe
+   * rechazarse.
    *
-   * El registro siempre está activo y Turnstile siempre se exige. Los rechazos
+   * La capa siempre está activa y Turnstile siempre se exige. Los rechazos
    * por país no generan intento: fuera de la lista no hay nada que auditar.
    *
    * @param {Object} input
@@ -71,7 +72,7 @@ class RegistrationSecurityService {
   async assertAllowed(input = {}) {
     const config = await getEffectiveSecurityConfig();
     if (!config.turnstile.secret) {
-      const error = reject(500, 'Registration is not configured', 'TURNSTILE_NOT_CONFIGURED');
+      const error = reject(500, 'Security verification is not configured', 'TURNSTILE_NOT_CONFIGURED');
       error.skipAudit = true;
       throw error;
     }
@@ -88,7 +89,7 @@ class RegistrationSecurityService {
       if (attempt.ip && !exempt) {
         const blocked = await blockedIpService.findBlocking(attempt.ip);
         if (blocked) {
-          throw reject(403, 'Registration not allowed', REGISTRATION_REASON.IP_BLOCKED);
+          throw reject(403, 'Access not allowed', REGISTRATION_REASON.IP_BLOCKED);
         }
       }
 
@@ -101,7 +102,7 @@ class RegistrationSecurityService {
           const code = attempt.country
             ? REGISTRATION_REASON.COUNTRY_NOT_ALLOWED
             : REGISTRATION_REASON.COUNTRY_UNKNOWN;
-          const error = reject(403, 'Registration is not available in your region', code);
+          const error = reject(403, 'Access is not available in your region', code);
           error.skipAudit = true;
           throw error;
         }
@@ -113,7 +114,7 @@ class RegistrationSecurityService {
           const code = blocked.kind === 'domain'
             ? REGISTRATION_REASON.DOMAIN_BLOCKED
             : REGISTRATION_REASON.EMAIL_BLOCKED;
-          throw reject(403, 'Registration not allowed', code);
+          throw reject(403, 'Access not allowed', code);
         }
       }
 

@@ -61,6 +61,9 @@ const registerSchema = createValidator({
 const loginSchema = createValidator({
   email: { type: 'email', required: true, trim: true, lowercase: true, maxLength: 254 },
   password: { type: 'string', required: true, minLength: 1, maxLength: 128 },
+  // Token de Cloudflare Turnstile. La capa de seguridad lo exige igual que en
+  // el registro; aquí solo se transporta sin persistirse.
+  turnstileToken: { type: 'string', trim: true, maxLength: 2048 },
 });
 
 const refreshSchema = createValidator({

@@ -442,7 +442,14 @@ class AuthService {
   async #company(user) {
     const userId = this.#companyUserId(user);
     if (userId == null) {
-      return { id: null, name: '', businessType: 'retail', logoUrl: '', whatsapp: '', phone: '', documentType: '', documentNumber: '' };
+      return {
+        id: null, name: '', businessType: 'retail', logoUrl: '', whatsapp: '', phone: '',
+        documentType: '', documentNumber: '', nitVerificationDigit: '',
+        fiscalAddress: '', fiscalCity: '', fiscalDepartment: '', taxRegime: '',
+        invoiceResolutionNumber: '', invoiceResolutionDate: '', invoicePrefix: '',
+        invoiceRangeFrom: '', invoiceRangeTo: '',
+        invoiceResolutionValidFrom: '', invoiceResolutionValidUntil: '',
+      };
     }
     const owner = await usersService.findById(userId);
     return {
@@ -454,6 +461,18 @@ class AuthService {
       phone: owner?.phone ?? '',
       documentType: owner?.documentType ?? '',
       documentNumber: owner?.documentNumber ?? '',
+      nitVerificationDigit: owner?.nitVerificationDigit ?? '',
+      fiscalAddress: owner?.fiscalAddress ?? '',
+      fiscalCity: owner?.fiscalCity ?? '',
+      fiscalDepartment: owner?.fiscalDepartment ?? '',
+      taxRegime: owner?.taxRegime ?? '',
+      invoiceResolutionNumber: owner?.invoiceResolutionNumber ?? '',
+      invoiceResolutionDate: owner?.invoiceResolutionDate ?? '',
+      invoicePrefix: owner?.invoicePrefix ?? '',
+      invoiceRangeFrom: owner?.invoiceRangeFrom ?? '',
+      invoiceRangeTo: owner?.invoiceRangeTo ?? '',
+      invoiceResolutionValidFrom: owner?.invoiceResolutionValidFrom ?? '',
+      invoiceResolutionValidUntil: owner?.invoiceResolutionValidUntil ?? '',
     };
   }
 }

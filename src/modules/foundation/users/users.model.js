@@ -17,8 +17,22 @@ const UserSchema = applyPlatformSchema({
   phone:          { type: String, trim: true, default: '', maxlength: 40 },
   documentType:   { type: String, enum: ['CC', 'NIT'], default: 'CC' },
   documentNumber: { type: String, trim: true, uppercase: true, default: '', maxlength: 40 },
+  nitVerificationDigit: { type: String, trim: true, default: '', maxlength: 1 },
   // Nombre de la empresa (solo lo diligencia el dueño de la cuenta).
   companyName:  { type: String, trim: true, default: '', maxlength: 100 },
+  // Datos fiscales del emisor y autorización de numeración DIAN (se imprimen
+  // en el comprobante de venta). No convierten a NemKit en facturador electrónico.
+  fiscalAddress:  { type: String, trim: true, default: '', maxlength: 200 },
+  fiscalCity:     { type: String, trim: true, default: '', maxlength: 100 },
+  fiscalDepartment: { type: String, trim: true, default: '', maxlength: 100 },
+  taxRegime:      { type: String, trim: true, default: '', maxlength: 40 },
+  invoiceResolutionNumber: { type: String, trim: true, default: '', maxlength: 60 },
+  invoiceResolutionDate:   { type: String, trim: true, default: '', maxlength: 10 },
+  invoicePrefix:           { type: String, trim: true, uppercase: true, default: '', maxlength: 4 },
+  invoiceRangeFrom:        { type: String, trim: true, default: '', maxlength: 20 },
+  invoiceRangeTo:          { type: String, trim: true, default: '', maxlength: 20 },
+  invoiceResolutionValidFrom:  { type: String, trim: true, default: '', maxlength: 10 },
+  invoiceResolutionValidUntil: { type: String, trim: true, default: '', maxlength: 10 },
   // Tipo de negocio del dueño: activa funciones específicas (p. ej. cocina).
   businessType: { type: String, enum: getBusinessTypes(), default: 'retail' },
   // Marca de la empresa: logo (data URL acotada) y WhatsApp para el catálogo.

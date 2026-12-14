@@ -13,6 +13,22 @@ const profileSchema = createValidator({
   businessType: { type: 'string', enum: ['retail', 'restaurant'] },
   logoUrl: { type: 'string', trim: true, maxLength: 300000 },
   whatsapp: { type: 'string', trim: true, maxLength: 20 },
+  // Datos fiscales del emisor y autorización de numeración DIAN.
+  phone: { type: 'string', trim: true, maxLength: 40 },
+  documentType: { type: 'string', enum: ['CC', 'NIT'] },
+  documentNumber: { type: 'string', trim: true, uppercase: true, maxLength: 40 },
+  nitVerificationDigit: { type: 'string', trim: true, maxLength: 1 },
+  fiscalAddress: { type: 'string', trim: true, maxLength: 200 },
+  fiscalCity: { type: 'string', trim: true, maxLength: 100 },
+  fiscalDepartment: { type: 'string', trim: true, maxLength: 100 },
+  taxRegime: { type: 'string', trim: true, maxLength: 40 },
+  invoiceResolutionNumber: { type: 'string', trim: true, maxLength: 60 },
+  invoiceResolutionDate: { type: 'string', trim: true, maxLength: 10 },
+  invoicePrefix: { type: 'string', trim: true, uppercase: true, maxLength: 4 },
+  invoiceRangeFrom: { type: 'string', trim: true, maxLength: 20 },
+  invoiceRangeTo: { type: 'string', trim: true, maxLength: 20 },
+  invoiceResolutionValidFrom: { type: 'string', trim: true, maxLength: 10 },
+  invoiceResolutionValidUntil: { type: 'string', trim: true, maxLength: 10 },
 });
 
 const passwordSchema = createValidator({

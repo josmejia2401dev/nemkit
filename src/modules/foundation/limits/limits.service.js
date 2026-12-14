@@ -43,20 +43,33 @@ class LimitsService {
     return plans[code] ?? plans[DEFAULT_PLAN];
   }
 
-  /** Catálogo de planes disponibles (precio, límites y topes desde constantes). */
-  getPlans() {
-    return Object.values(planCatalog()).map((plan) => ({
+  /** Copia inmutable de las capacidades numéricas/booleanas del plan. */
+  #features(plan) {
+    return { ...(plan.features ?? {}) };
+  }
+
+  /** Resumen público del plan (sin exponer campos internos). */
+  #planInfo(plan) {
+    return {
       code: plan.code,
       name: plan.name,
       price: plan.price,
       currency: plan.currency,
+    };
+  }
+
+  /** Catálogo de planes disponibles (precio, límites, topes y features). */
+  getPlans() {
+    return Object.values(planCatalog()).map((plan) => ({
+      ...this.#planInfo(plan),
       limits: Object.fromEntries(
         Object.entries(plan.limits).map(([key, config]) => [
           key,
           { max: config.max, period: config.period },
         ]),
       ),
-      caps: { ...plan.caps },
+      caps: { ...(plan.caps ?? {}) },
+      features: this.#features(plan),
     }));
   }
 
@@ -82,16 +95,49 @@ class LimitsService {
     }
 
     return {
-      plan: {
-        code: plan.code,
-        name: plan.name,
-        price: plan.price,
-        currency: plan.currency,
-      },
+      plan: this.#planInfo(plan),
       period,
       limits,
-      caps: { ...plan.caps },
+      caps: { ...(plan.caps ?? {}) },
+      features: this.#features(plan),
     };
+  }
+
+  /** Capacidades vigentes del plan del tenant (fotos, toggles, etc.). */
+  async getFeatures(userId) {
+    const user = await User.findById(userId).select('limitUsage.plan').lean();
+    const plan = this.resolvePlan(user);
+    return {
+      plan: this.#planInfo(plan),
+      features: this.#features(plan),
+    };
+  }
+
+  /** Resuelve un plan del catálogo por código (útil para bajas de plan). */
+  getPlan(code) {
+    const plan = planCatalog()[code];
+    if (!plan) throw new HttpError(400, `Unknown plan: ${code}`, { code: 'INVALID_PLAN' });
+    return {
+      ...this.#planInfo(plan),
+      limits: Object.fromEntries(
+        Object.entries(plan.limits).map(([key, config]) => [
+          key,
+          { max: config.max, period: config.period },
+        ]),
+      ),
+      features: this.#features(plan),
+    };
+  }
+
+  /** Cambia el código de plan del tenant (activación manual / baja controlada). */
+  async setPlan(userId, code) {
+    const plan = planCatalog()[code];
+    if (!plan) throw new HttpError(400, `Unknown plan: ${code}`, { code: 'INVALID_PLAN' });
+    await User.updateOne(
+      { _id: userId },
+      { $set: { 'limitUsage.plan.code': plan.code, 'limitUsage.used.period': currentPeriod(), 'limitUsage.used.values': {} } },
+    );
+    return this.getFeatures(userId);
   }
 
   /** Corta la creación cuando el tenant ya alcanzó el límite del plan. */

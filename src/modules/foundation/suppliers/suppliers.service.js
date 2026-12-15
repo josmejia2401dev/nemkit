@@ -35,6 +35,18 @@ class SuppliersService extends BaseService {
     return supplier;
   }
 
+  async getActiveById(id, userId, session = null) {
+    const supplier = await this.repository.findActiveById(id, userId, session);
+    if (!supplier) throw HttpError.badRequest('Supplier is invalid or inactive');
+    return supplier;
+  }
+
+  /** Compatibilidad con documentos de dominio que referencian un proveedor. */
+  async getActiveForDocument(id, userId, session = null) {
+    const supplier = await this.getActiveById(id, userId, session);
+    return { ...supplier, document: supplier.documentNumber };
+  }
+
   async #assertDocumentAvailable(userId, documentNumber, excludeId = null) {
     if (!documentNumber) return;
     const existing = await this.repository.findByDocument(userId, documentNumber, excludeId);

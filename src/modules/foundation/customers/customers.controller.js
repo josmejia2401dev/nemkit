@@ -20,11 +20,16 @@ function check(schema, data, req, res) {
 }
 
 class CustomersController {
+  /** Empresa propietaria: en sesiones de empleado el JWT trae `userId` del dueño. */
+  #companyUserId(req) {
+    return req.user.userId ?? req.user.id;
+  }
+
   async list(req, res, next) {
     try {
       const query = check(listQuerySchema, req.query, req, res);
       if (!query) return;
-      const result = await service.list(req.user.id, query);
+      const result = await service.list(this.#companyUserId(req), query);
       return paginated(res, result.data, result.pagination);
     } catch (error) { next(error); }
   }
@@ -33,7 +38,7 @@ class CustomersController {
     try {
       const query = check(optionsQuerySchema, req.query, req, res);
       if (!query) return;
-      return success(res, await service.options(req.user.id, query));
+      return success(res, await service.options(this.#companyUserId(req), query));
     } catch (error) { next(error); }
   }
 
@@ -41,13 +46,13 @@ class CustomersController {
     try {
       const body = check(createSchema, req.body, req, res);
       if (!body) return;
-      return created(res, await service.create(body, req.user.id));
+      return created(res, await service.create(body, this.#companyUserId(req)));
     } catch (error) { next(error); }
   }
 
   async get(req, res, next) {
     try {
-      return success(res, await service.getOwned(req.params.id, req.user.id));
+      return success(res, await service.getOwned(req.params.id, this.#companyUserId(req)));
     } catch (error) { next(error); }
   }
 
@@ -55,7 +60,7 @@ class CustomersController {
     try {
       const body = check(updateSchema, req.body, req, res);
       if (!body) return;
-      return success(res, await service.update(req.params.id, body, req.user.id));
+      return success(res, await service.update(req.params.id, body, this.#companyUserId(req)));
     } catch (error) { next(error); }
   }
 
@@ -63,7 +68,7 @@ class CustomersController {
     try {
       const body = check(statusSchema, req.body, req, res);
       if (!body) return;
-      return success(res, await service.setStatus(req.params.id, body.status, req.user.id));
+      return success(res, await service.setStatus(req.params.id, body.status, this.#companyUserId(req)));
     } catch (error) { next(error); }
   }
 }

@@ -44,6 +44,29 @@ async function requireCompanyOrSuperAdmin(req, _res, next) {
   return requireCompany(req, _res, next);
 }
 
+/**
+ * Cuenta de empresa activa: dueño o empleado activo, acotado al dueño de la
+ * empresa en `req.user.id`. Para recursos compartidos de solo lectura o
+ * selectores operativos (p. ej. opciones de empleados), sin acceso a gestión.
+ */
+async function requireCompanyMember(req, _res, next) {
+  try {
+    if ((req.user?.roles ?? []).includes('SUPERADMIN')) {
+      return next(HttpError.forbidden('This space is for company accounts'));
+    }
+
+    if (req.user?.employeeId != null) {
+      await scopeEmployee(req);
+    } else {
+      await scopeCompany(req);
+    }
+
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function requireCompanyAdmin(req, _res, next) {
   try {
     if ((req.user?.roles ?? []).includes('SUPERADMIN')) {
@@ -70,5 +93,6 @@ module.exports = {
   scopeCompany,
   requireCompany,
   requireCompanyOrSuperAdmin,
+  requireCompanyMember,
   requireCompanyAdmin,
 };

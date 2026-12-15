@@ -2,6 +2,31 @@
 
 const { createValidator } = require('../internal');
 
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Valida `YYYY-MM-DD` y que la fecha exista de verdad en el calendario. */
+function isCalendarDate(value) {
+  if (!DATE_ONLY_PATTERN.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year
+    && date.getUTCMonth() === month - 1
+    && date.getUTCDate() === day;
+}
+
+function fiscalDateRules(field) {
+  return {
+    type: 'string',
+    trim: true,
+    maxLength: 10,
+    custom: (value) => {
+      if (!DATE_ONLY_PATTERN.test(value)) return `${field} must use YYYY-MM-DD format`;
+      if (!isCalendarDate(value)) return `${field} must be a valid calendar date`;
+      return null;
+    },
+  };
+}
+
 // Actualización PARCIAL del perfil de empresa: todos los campos son opcionales
 // (permite editar solo el negocio, o solo nombre/correo). El controller exige
 // que venga al menos uno.
@@ -9,7 +34,7 @@ const profileSchema = createValidator({
   fullName: { type: 'string', trim: true, minLength: 2, maxLength: 100 },
   email: { type: 'email', trim: true, lowercase: true, maxLength: 254 },
   // Datos del negocio (empresa): se editan desde el propio perfil del dueño.
-  companyName: { type: 'string', trim: true, maxLength: 100 },
+  companyName: { type: 'string', trim: true, minLength: 2, maxLength: 100 },
   businessType: { type: 'string', enum: ['retail', 'restaurant'] },
   logoUrl: { type: 'string', trim: true, maxLength: 300000 },
   whatsapp: { type: 'string', trim: true, maxLength: 20 },
@@ -23,12 +48,12 @@ const profileSchema = createValidator({
   fiscalDepartment: { type: 'string', trim: true, maxLength: 100 },
   taxRegime: { type: 'string', trim: true, maxLength: 40 },
   invoiceResolutionNumber: { type: 'string', trim: true, maxLength: 60 },
-  invoiceResolutionDate: { type: 'string', trim: true, maxLength: 10 },
+  invoiceResolutionDate: fiscalDateRules('invoiceResolutionDate'),
   invoicePrefix: { type: 'string', trim: true, uppercase: true, maxLength: 4 },
   invoiceRangeFrom: { type: 'string', trim: true, maxLength: 20 },
   invoiceRangeTo: { type: 'string', trim: true, maxLength: 20 },
-  invoiceResolutionValidFrom: { type: 'string', trim: true, maxLength: 10 },
-  invoiceResolutionValidUntil: { type: 'string', trim: true, maxLength: 10 },
+  invoiceResolutionValidFrom: fiscalDateRules('invoiceResolutionValidFrom'),
+  invoiceResolutionValidUntil: fiscalDateRules('invoiceResolutionValidUntil'),
 });
 
 const passwordSchema = createValidator({

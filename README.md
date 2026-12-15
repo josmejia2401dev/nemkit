@@ -70,7 +70,27 @@ app.use('/api/v1/mi-api/foundation', foundation.router);
 
 Devuelve `router`, `models`, `services`, `middlewares`, `seedAdmin()`,
 `syncIndexes()` y `constants`. Los modelos usan colecciones `foundation_users`,
-`foundation_tokens`, `foundation_employees` y `foundation_feedback`.
+`foundation_tokens`, `foundation_employees`, `foundation_feedback` y
+`foundation_payments`.
+
+### Límites y pagos
+
+- El catálogo de planes se valida, normaliza y congela con
+  `limits/limits.validator.js`; `LimitsService` lo cachea por identidad del
+  objeto inyectado (`WeakMap`). Las operaciones `assertCanCreate`,
+  `assertCanConsume`, `assertWithinCap` y `recordUsage` validan claves y
+  cantidades; un tope en `0` también bloquea.
+- **Pagos/facturación:** el titular `ADMIN` consulta
+  `GET /foundation/payments/instructions`, `GET /foundation/payments` y
+  `GET /foundation/payments/:id`. El superadmin consulta
+  `GET /foundation/sys/payments` y `GET /foundation/sys/payments/:id`.
+- `payments/instructions` devuelve número Nequi desde `PAYMENT_NEQUI_PHONE`
+  (inyectado en el `env` del proyecto) y la referencia de pago tomada del
+  token/sesión (`userId ?? id`). Si el número está vacío responde
+  `configured: false`.
+- No hay endpoint HTTP de escritura. El futuro sistema de pagos registra
+  movimientos con `services.payments.register(data, actorId)`, que valida el
+  payload, resuelve la empresa titular y guarda un snapshot del dueño.
 
 ## Uso rápido
 

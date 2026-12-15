@@ -3,6 +3,7 @@
 const { BaseService, HttpError, UniqueNumberUtil } = require('../internal');
 const { FeedbackRepository } = require('./feedback.repository');
 const { FEEDBACK_TYPES, FEEDBACK_STATUSES, FEEDBACK_STATUS } = require('./feedback.model');
+const { usersService } = require('../users/users.service');
 
 class FeedbackService extends BaseService {
   constructor() {
@@ -28,13 +29,21 @@ class FeedbackService extends BaseService {
     }
     const type = FEEDBACK_TYPES.includes(data.type) ? data.type : 'bug';
 
+    // El JWT no incluye companyName: resolvemos la empresa del dueño (o del
+    // empleado a través de su userId) para dar contexto al super admin.
+    let companyName = user.companyName ?? '';
+    if (!companyName) {
+      const owner = await usersService.findById(user.userId ?? user.id).catch(() => null);
+      companyName = owner?.companyName ?? '';
+    }
+
     return this.create({
       _id: UniqueNumberUtil.generateRaw(),
       userId: user.userId ?? user.id,
       userSnapshot: {
         fullName: user.fullName ?? '',
         email: user.email ?? '',
-        companyName: user.companyName ?? '',
+        companyName,
       },
       type,
       title,

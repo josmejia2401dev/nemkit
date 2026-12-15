@@ -13,6 +13,7 @@ const suppliersRoute = require('../suppliers/suppliers.route');
 const contactsRoute = require('../contacts/contacts.route');
 const cashWithdrawalsRoute = require('../cash-withdrawals/cash-withdrawals.route');
 const limitsRoutes = require('../limits/limits.route');
+const paymentsRoute = require('../payments/payments.route');
 
 const router = express.Router();
 
@@ -36,5 +37,6 @@ router.use('/customers', customersRoute);
 router.use('/suppliers', suppliersRoute);
 router.use('/contacts', contactsRoute);
 router.use('/cash-withdrawals', cashWithdrawalsRoute);
+router.use('/payments', paymentsRoute.tenantRouter);
 
 module.exports = router;

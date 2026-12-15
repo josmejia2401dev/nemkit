@@ -10,10 +10,26 @@ const {
 } = require('../foundation.constants');
 const { getCounters, getPlans } = require('../context');
 const User = require('../users/users.model');
+const {
+  normalizePlanCatalog,
+  validateLimitKey,
+  validateLimitAmount,
+  validatePlanCode,
+} = require('./limits.validator');
 
-/** Plan catalog resolved from the project (defaults to the bundled catalog). */
+const catalogCache = new WeakMap();
+
+/** Catálogo validado y cacheado por identidad del objeto inyectado. */
 function planCatalog() {
-  return getPlans() ?? PLANS;
+  const raw = getPlans() ?? PLANS;
+  if (raw && typeof raw === 'object') {
+    const cached = catalogCache.get(raw);
+    if (cached) return cached;
+    const normalized = normalizePlanCatalog(raw, DEFAULT_PLAN);
+    catalogCache.set(raw, normalized);
+    return normalized;
+  }
+  return normalizePlanCatalog(raw, DEFAULT_PLAN);
 }
 
 /** Periodo mensual actual (`YYYY-MM`) en la zona horaria del negocio. */
@@ -31,46 +47,56 @@ function normalizeUsed(value) {
   return Number.isFinite(used) && used > 0 ? used : 0;
 }
 
+function hasOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(object ?? {}, key);
+}
+
 class LimitsService {
   /**
-   * Resuelve el plan del usuario desde el catálogo. Acepta documentos viejos
-   * donde `limitUsage.plan` era un string y documentos sin `limitUsage`.
+   * Resuelve el plan del usuario desde el catálogo validado. Acepta documentos
+   * viejos donde `limitUsage.plan` era un string y documentos sin `limitUsage`.
    */
   resolvePlan(user) {
     const plans = planCatalog();
     const stored = user?.limitUsage?.plan;
-    const code = typeof stored === 'string' ? stored : stored?.code;
-    return plans[code] ?? plans[DEFAULT_PLAN];
+    const rawCode = typeof stored === 'string' ? stored : stored?.code;
+    const code = validatePlanCode(rawCode);
+    return (code && hasOwn(plans, code) ? plans[code] : null) ?? plans[DEFAULT_PLAN];
   }
 
-  /** Copia inmutable de las capacidades numéricas/booleanas del plan. */
   #features(plan) {
     return { ...(plan.features ?? {}) };
   }
 
-  /** Resumen público del plan (sin exponer campos internos). */
   #planInfo(plan) {
     return {
       code: plan.code,
       name: plan.name,
       price: plan.price,
       currency: plan.currency,
+      description: plan.description ?? '',
+      available: plan.available !== false,
     };
   }
 
-  /** Catálogo de planes disponibles (precio, límites, topes y features). */
-  getPlans() {
-    return Object.values(planCatalog()).map((plan) => ({
+  #publicPlan(plan) {
+    return {
       ...this.#planInfo(plan),
       limits: Object.fromEntries(
-        Object.entries(plan.limits).map(([key, config]) => [
+        Object.entries(plan.limits ?? {}).map(([key, config]) => [
           key,
           { max: config.max, period: config.period },
         ]),
       ),
       caps: { ...(plan.caps ?? {}) },
       features: this.#features(plan),
-    }));
+    };
+  }
+
+  /** Catálogo de planes disponibles (precio, límites, topes y features). */
+  getPlans() {
+    const catalog = planCatalog();
+    return Object.values(catalog).map((plan) => this.#publicPlan(plan));
   }
 
   /** Uso real del tenant según la periodicidad de cada límite. */
@@ -115,24 +141,17 @@ class LimitsService {
 
   /** Resuelve un plan del catálogo por código (útil para bajas de plan). */
   getPlan(code) {
-    const plan = planCatalog()[code];
-    if (!plan) throw new HttpError(400, `Unknown plan: ${code}`, { code: 'INVALID_PLAN' });
-    return {
-      ...this.#planInfo(plan),
-      limits: Object.fromEntries(
-        Object.entries(plan.limits).map(([key, config]) => [
-          key,
-          { max: config.max, period: config.period },
-        ]),
-      ),
-      features: this.#features(plan),
-    };
+    const plans = planCatalog();
+    const normalizedCode = validatePlanCode(code);
+    if (!normalizedCode || !hasOwn(plans, normalizedCode)) {
+      throw new HttpError(400, `Unknown plan: ${code}`, { code: 'INVALID_PLAN' });
+    }
+    return this.#publicPlan(plans[normalizedCode]);
   }
 
   /** Cambia el código de plan del tenant (activación manual / baja controlada). */
   async setPlan(userId, code) {
-    const plan = planCatalog()[code];
-    if (!plan) throw new HttpError(400, `Unknown plan: ${code}`, { code: 'INVALID_PLAN' });
+    const plan = this.getPlan(code);
     await User.updateOne(
       { _id: userId },
       { $set: { 'limitUsage.plan.code': plan.code, 'limitUsage.used.period': currentPeriod(), 'limitUsage.used.values': {} } },
@@ -142,14 +161,15 @@ class LimitsService {
 
   /** Corta la creación cuando el tenant ya alcanzó el límite del plan. */
   async assertCanCreate(userId, key) {
+    const limitKey = validateLimitKey(key);
     const usage = await this.getLimitUsage(userId);
-    const current = usage.limits[key];
+    const current = hasOwn(usage.limits, limitKey) ? usage.limits[limitKey] : null;
     if (!current) return;
 
     if (current.used >= current.max) {
       throw new HttpError(
         409,
-        `Límite del plan ${usage.plan.name} alcanzado: ${current.used}/${current.max} ${LIMIT_LABELS[key] ?? key}`,
+        `Límite del plan ${usage.plan.name} alcanzado: ${current.used}/${current.max} ${LIMIT_LABELS[limitKey] ?? limitKey}`,
         { code: 'PLAN_LIMIT_REACHED' },
       );
     }
@@ -157,14 +177,16 @@ class LimitsService {
 
   /** Corta una operación que consume `amount` unidades del límite indicado. */
   async assertCanConsume(userId, key, amount = 1) {
+    const limitKey = validateLimitKey(key);
+    const amountValue = validateLimitAmount(amount, 'amount');
     const usage = await this.getLimitUsage(userId);
-    const current = usage.limits[key];
+    const current = hasOwn(usage.limits, limitKey) ? usage.limits[limitKey] : null;
     if (!current) return;
 
-    if (current.used + amount > current.max) {
+    if (current.used + amountValue > current.max) {
       throw new HttpError(
         409,
-        `Límite del plan ${usage.plan.name} alcanzado: ${current.used}/${current.max} ${LIMIT_LABELS[key] ?? key}`,
+        `Límite del plan ${usage.plan.name} alcanzado: ${current.used}/${current.max} ${LIMIT_LABELS[limitKey] ?? limitKey}`,
         { code: 'PLAN_LIMIT_REACHED' },
       );
     }
@@ -172,12 +194,15 @@ class LimitsService {
 
   /** Corte de un tope por petición definido por el plan del proyecto. */
   async assertWithinCap(userId, capKey, amount) {
+    const key = validateLimitKey(capKey);
+    const amountValue = validateLimitAmount(amount, 'amount');
     const usage = await this.getLimitUsage(userId);
-    const max = usage.caps[capKey];
-    if (max && amount > max) {
+    if (!hasOwn(usage.caps, key)) return;
+    const max = usage.caps[key];
+    if (amountValue > max) {
       throw new HttpError(
         409,
-        `Límite del plan ${usage.plan.name} alcanzado: ${amount}/${max} ${capKey}`,
+        `Límite del plan ${usage.plan.name} alcanzado: ${amountValue}/${max} ${key}`,
         { code: 'PLAN_LIMIT_REACHED' },
       );
     }
@@ -188,10 +213,12 @@ class LimitsService {
    * El reinicio es perezoso: si cambió el mes, primero se limpian los valores.
    */
   async recordUsage(userId, key, amount = 1) {
+    const limitKey = validateLimitKey(key);
+    const amountValue = validateLimitAmount(amount, 'amount');
     const user = await User.findById(userId).select('limitUsage.plan').lean();
     const plan = this.resolvePlan(user);
-    const config = plan.limits[key];
-    if (!config || config.period !== LIMIT_PERIOD.MONTH) return;
+    const config = hasOwn(plan.limits, limitKey) ? plan.limits[limitKey] : null;
+    if (!config || config.period !== LIMIT_PERIOD.MONTH || amountValue === 0) return;
 
     const period = currentPeriod();
     await User.updateOne(
@@ -207,7 +234,7 @@ class LimitsService {
     await User.updateOne(
       { _id: userId },
       {
-        $inc: { [`limitUsage.used.values.${key}`]: amount },
+        $inc: { [`limitUsage.used.values.${limitKey}`]: amountValue },
         $set: { 'limitUsage.used.updatedAt': new Date() },
       },
     );
@@ -233,4 +260,4 @@ class LimitsService {
   }
 }
 
-module.exports = { LimitsService, limitsService: new LimitsService() };
+module.exports = { LimitsService, limitsService: new LimitsService(), planCatalog };

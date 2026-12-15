@@ -1,6 +1,6 @@
 'use strict';
 
-const { MongoRepository } = require('../internal');
+const { MongoRepository, RECORD_STATUS } = require('../internal');
 const CashWithdrawal = require('./cash-withdrawals.model');
 
 class CashWithdrawalsRepository extends MongoRepository {
@@ -8,8 +8,12 @@ class CashWithdrawalsRepository extends MongoRepository {
     super(CashWithdrawal);
   }
 
-  async summary(userId, from, to) {
-    const match = { userId, date: { $gte: from, $lte: to } };
+  async summary(userId, from, to, { exclusive = false } = {}) {
+    const match = {
+      userId,
+      recordStatus: RECORD_STATUS.ACTIVE,
+      date: { $gte: from, [exclusive ? '$lt' : '$lte']: to },
+    };
     const pipeline = [{
       $match: match,
     }, {

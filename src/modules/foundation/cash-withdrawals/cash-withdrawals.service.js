@@ -12,6 +12,28 @@ function roundMoney(value) {
   return Math.round(Number(value) * 100) / 100;
 }
 
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const BUSINESS_UTC_OFFSET = '-05:00';
+
+function parseRangeStart(value) {
+  const date = DATE_ONLY_PATTERN.test(String(value ?? ''))
+    ? new Date(`${value}T00:00:00.000${BUSINESS_UTC_OFFSET}`)
+    : new Date(value);
+  if (Number.isNaN(date.getTime())) throw HttpError.badRequest('Invalid date range');
+  return date;
+}
+
+function parseRangeEnd(value) {
+  if (DATE_ONLY_PATTERN.test(String(value ?? ''))) {
+    const start = new Date(`${value}T00:00:00.000${BUSINESS_UTC_OFFSET}`);
+    if (Number.isNaN(start.getTime())) throw HttpError.badRequest('Invalid date range');
+    return { date: new Date(start.getTime() + 86400000), exclusive: true };
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw HttpError.badRequest('Invalid date range');
+  return { date, exclusive: false };
+}
+
 class CashWithdrawalsService extends BaseService {
   constructor() {
     super(new CashWithdrawalsRepository());
@@ -25,20 +47,22 @@ class CashWithdrawalsService extends BaseService {
     if (query.method) filter.method = query.method;
     if (query.from || query.to) {
       filter.date = {};
-      if (query.from) filter.date.$gte = new Date(query.from);
-      if (query.to) filter.date.$lte = new Date(query.to);
+      if (query.from) filter.date.$gte = parseRangeStart(query.from);
+      if (query.to) {
+        const end = parseRangeEnd(query.to);
+        filter.date[end.exclusive ? '$lt' : '$lte'] = end.date;
+      }
     }
     return this.filterAndPaginate(filter, { page, limit, sort: { date: -1, _id: -1 } });
   }
 
   async summary(userId, query = {}) {
     if (!query.from || !query.to) throw HttpError.badRequest('from and to are required');
-    const from = new Date(query.from);
-    const to = new Date(query.to);
-    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) {
-      throw HttpError.badRequest('Invalid date range');
-    }
-    const result = await this.repository.summary(userId, from, to);
+    const from = parseRangeStart(query.from);
+    const end = parseRangeEnd(query.to);
+    const effectiveTo = end.exclusive ? new Date(end.date.getTime() - 1) : end.date;
+    if (from > effectiveTo) throw HttpError.badRequest('Invalid date range');
+    const result = await this.repository.summary(userId, from, end.date, { exclusive: end.exclusive });
     const total = roundMoney(result.totals.total ?? 0);
     const count = result.totals.count ?? 0;
     return {

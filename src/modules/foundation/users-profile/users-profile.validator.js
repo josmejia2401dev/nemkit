@@ -47,6 +47,7 @@ const profileSchema = createValidator({
   fiscalCity: { type: 'string', trim: true, maxLength: 100 },
   fiscalDepartment: { type: 'string', trim: true, maxLength: 100 },
   taxRegime: { type: 'string', trim: true, maxLength: 40 },
+  taxResponsibilities: { type: 'array' },
   invoiceResolutionNumber: { type: 'string', trim: true, maxLength: 60 },
   invoiceResolutionDate: fiscalDateRules('invoiceResolutionDate'),
   invoicePrefix: { type: 'string', trim: true, uppercase: true, maxLength: 4 },

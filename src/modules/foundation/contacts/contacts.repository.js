@@ -18,7 +18,7 @@ class ContactsRepository extends MongoRepository {
 
   #pipeline({ userId, search = null, status = null, kind = 'all', page = 1, limit = 20 }) {
     const pipeline = [
-      { $match: { userId, recordStatus: RECORD_STATUS.ACTIVE } },
+      { $match: { userId, recordStatus: RECORD_STATUS.ACTIVE, isSystem: { $ne: true } } },
       { $addFields: { kind: CONTACT_KIND.CUSTOMER, name: '$fullName' } },
       {
         $unionWith: {

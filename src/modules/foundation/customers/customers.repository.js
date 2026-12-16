@@ -33,8 +33,9 @@ class CustomersRepository extends MongoRepository {
     return this._applyTimeout(query.lean());
   }
 
-  findOptions(userId, search = null) {
+  findOptions(userId, search = null, includeSystem = false) {
     const filter = { userId, status: 'active', recordStatus: RECORD_STATUS.ACTIVE };
+    if (!includeSystem) filter.isSystem = { $ne: true };
     if (search) {
       const regex = new RegExp(search, 'i');
       filter.$or = [
@@ -45,8 +46,8 @@ class CustomersRepository extends MongoRepository {
       ];
     }
     return this._applyTimeout(this.model.find(filter)
-      .select('_id code fullName documentNumber phone')
-      .sort({ fullName: 1 })
+      .select('_id code fullName documentType documentNumber nitVerificationDigit phone email address fiscalCity fiscalDepartment taxRegime isSystem systemKey')
+      .sort({ isSystem: -1, fullName: 1 })
       .limit(500)
       .lean());
   }

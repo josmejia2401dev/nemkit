@@ -26,6 +26,7 @@ const UserSchema = applyPlatformSchema({
   fiscalCity:     { type: String, trim: true, default: '', maxlength: 100 },
   fiscalDepartment: { type: String, trim: true, default: '', maxlength: 100 },
   taxRegime:      { type: String, trim: true, default: '', maxlength: 40 },
+  taxResponsibilities: { type: [String], default: [] },
   invoiceResolutionNumber: { type: String, trim: true, default: '', maxlength: 60 },
   invoiceResolutionDate:   { type: String, trim: true, default: '', maxlength: 10 },
   invoicePrefix:           { type: String, trim: true, uppercase: true, default: '', maxlength: 4 },

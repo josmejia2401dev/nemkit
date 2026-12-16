@@ -8,6 +8,7 @@ const {
 
 const fields = {
   fullName: { type: 'string', trim: true, minLength: 2, maxLength: 120 },
+  documentType: { type: 'string', enum: ['CC', 'CE', 'NIT', 'PAS', 'TI'] },
   documentNumber: {
     type: 'string',
     trim: true,
@@ -16,6 +17,7 @@ const fields = {
     maxLength: 40,
     pattern: /^[0-9A-Z.\-]+$/,
   },
+  nitVerificationDigit: { type: 'string', trim: true, maxLength: 1 },
   phone: {
     type: 'string',
     trim: true,
@@ -27,6 +29,10 @@ const fields = {
   birthDate: { type: 'date' },
   gender: { type: 'string', enum: CUSTOMER_GENDERS },
   address: { type: 'string', trim: true, maxLength: 300 },
+  fiscalCity: { type: 'string', trim: true, maxLength: 100 },
+  fiscalDepartment: { type: 'string', trim: true, maxLength: 100 },
+  taxRegime: { type: 'string', trim: true, maxLength: 40 },
+  taxResponsibilities: { type: 'array' },
   notes: { type: 'string', trim: true, maxLength: 1000 },
   emailConsent: { type: 'boolean' },
   status: { type: 'string', enum: CUSTOMER_STATUSES },
@@ -47,9 +53,11 @@ const listQuerySchema = createValidator({
   limit: { type: 'number', toNumber: true, min: 1, max: 100 },
   status: { type: 'string', enum: ['all', ...CUSTOMER_STATUSES] },
   search: { type: 'string', trim: true, maxLength: 100 },
+  includeSystem: { type: 'boolean', toBoolean: true },
 });
 const optionsQuerySchema = createValidator({
   search: { type: 'string', trim: true, maxLength: 100 },
+  includeSystem: { type: 'boolean', toBoolean: true },
 });
 
 module.exports = {

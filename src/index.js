@@ -28,6 +28,7 @@ const events = require('./modules/events');
 const system = require('./modules/system');
 const resilience = require('./modules/resilience');
 const foundation = require('./modules/foundation');
+const fiscal = require('./modules/fiscal');
 
 // Expose underlying libs for direct access
 const express = require('express');
@@ -89,6 +90,10 @@ module.exports = {
   createFoundation: foundation.createFoundation,
   foundation,
 
+  // Fiscal helpers (taxes, snapshots, internal numbering)
+  ...fiscal,
+  fiscal,
+
   // Named module access
-  modules: { core, data, http, security, observability, logs, cache, helpers, validators, storage, queue, seeds, events, system, resilience, foundation },
+  modules: { core, data, http, security, observability, logs, cache, helpers, validators, storage, queue, seeds, events, system, resilience, foundation, fiscal },
 };

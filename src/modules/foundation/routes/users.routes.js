@@ -13,12 +13,13 @@ const { employeesController } = require('../employees/employees.controller');
 
 const router = express.Router();
 
-// Selector operativo (vendedor/domiciliario): dueño o empleado activo, nunca
-// gestión de empleados (listar/crear/editar/clave siguen solo para ADMIN).
+// Selector operativo (ventas, domicilios y movimientos): dueño o empleado
+// activo, nunca gestión de empleados (listar/crear/editar/clave siguen solo
+// para ADMIN).
 router.get(
   '/employees/options',
   requireCompanyMember,
-  requireRole('ADMIN', 'CASHIER', 'SELLER'),
+  requireRole('ADMIN', 'CASHIER', 'SELLER', 'WAITER', 'WAREHOUSE'),
   employeesController.options.bind(employeesController),
 );
 router.use('/profile', requireCompanyOrSuperAdmin, usersProfileRoutes);

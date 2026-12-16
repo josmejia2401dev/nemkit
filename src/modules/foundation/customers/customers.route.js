@@ -2,11 +2,15 @@
 
 const { express } = require('../internal');
 const { requireRole } = require('../middlewares/authorize.middleware');
+const { requireCompanyMember } = require('../middlewares/users.middleware');
 const { customersController: c } = require('./customers.controller');
 
 const router = express.Router();
-const WRITERS = ['ADMIN', 'CASHIER', 'SELLER'];
+const WRITERS = ['ADMIN', 'CASHIER', 'SELLER', 'WAITER'];
 
+// Los contactos operativos se consultan en el ámbito de la empresa, también
+// cuando la sesión es de un empleado (el empleado hereda el userId del dueño).
+router.use(requireCompanyMember);
 router.get('/', c.list.bind(c));
 router.get('/options', c.options.bind(c));
 router.post('/', requireRole(...WRITERS), c.create.bind(c));

@@ -65,9 +65,18 @@ const REGISTRATION_REASON = Object.freeze({
   CAPTCHA_REQUIRED: 'CAPTCHA_REQUIRED',
   CAPTCHA_FAILED: 'CAPTCHA_FAILED',
   REGISTRATION_FAILED: 'REGISTRATION_FAILED',
+  LOGIN_FAILED: 'LOGIN_FAILED',
 });
 
 const REGISTRATION_REASONS = Object.freeze(Object.values(REGISTRATION_REASON));
+
+/** Tipo de evento auditado. `login` agrupa login de empresa y de empleado. */
+const AUDIT_EVENT = Object.freeze({
+  REGISTRATION: 'registration',
+  LOGIN: 'login',
+});
+
+const AUDIT_EVENT_TYPES = Object.freeze(Object.values(AUDIT_EVENT));
 
 /** Flujo de trabajo de los intentos de registro. */
 const REVIEW_STATUS = Object.freeze({
@@ -104,6 +113,8 @@ module.exports = {
   REGISTRATION_DECISIONS,
   REGISTRATION_REASON,
   REGISTRATION_REASONS,
+  AUDIT_EVENT,
+  AUDIT_EVENT_TYPES,
   REVIEW_STATUS,
   REVIEW_STATUSES,
   BOT_SIGNAL,

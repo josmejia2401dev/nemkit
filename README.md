@@ -42,6 +42,7 @@ nemkit/src/modules/
 
 - El dueño de la cuenta puede guardar `companyLogoUrl` (data URL acotada) y `companyWhatsapp` desde el perfil. Ambos se devuelven en `company` al iniciar sesión y en `GET /foundation/users/profile`.
 - El registro público usa una lista blanca de países (`foundation_security_countries`), sembrada con `CO` al primer arranque: solo los países activos pueden registrarse y se administran desde el panel de seguridad (`/superadmin/security`).
+- La auditoría de seguridad (`foundation_security_registrations`) diferencia `eventType: registration | login` (incluye login de empresa y de empleado), con motivo `LOGIN_FAILED` para fallos de autenticación. Expone filtro `eventType`, CSV con columna `evento` y purga manual por `ids`, `all` u `olderThanDays` (1–3650) en `POST /foundation/sys/security/registrations/purge`.
 
 ## Foundation
 

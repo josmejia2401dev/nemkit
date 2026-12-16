@@ -89,6 +89,12 @@ const attemptBulkBlockSchema = createValidator({
 const attemptPurgeSchema = createValidator({
   ids: { type: 'array' },
   all: { type: 'boolean' },
+  olderThanDays: {
+    type: 'number',
+    min: 1,
+    max: 3650,
+    custom: (value) => (Number.isSafeInteger(value) ? null : 'olderThanDays must be an integer'),
+  },
 });
 
 const exceptionCreateSchema = createValidator({

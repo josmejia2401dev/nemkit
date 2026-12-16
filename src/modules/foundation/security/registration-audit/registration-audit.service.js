@@ -9,11 +9,13 @@ const {
   REGISTRATION_DECISIONS,
   REGISTRATION_REASONS,
   REGISTRATION_REASON,
+  AUDIT_EVENT,
+  AUDIT_EVENT_TYPES,
   REVIEW_STATUS,
   REVIEW_STATUSES,
   BOT_SIGNALS,
 } = require('../security.constants');
-const { emailDomain, subnetKey } = require('../security.utils');
+const { emailDomain, subnetKey, resolveAuditEventType } = require('../security.utils');
 const { remembered, invalidate, invalidatePrefix, queryHash } = require('../../runtime-cache');
 
 const MAX_BULK = 200;
@@ -45,6 +47,7 @@ class RegistrationAuditService extends BaseService {
 
   async record(entry) {
     return this.create({
+      eventType: resolveAuditEventType(entry.eventType, entry.requestPath),
       email: entry.email ?? '',
       emailDomain: entry.emailDomain ?? '',
       ip: entry.ip ?? null,
@@ -90,13 +93,15 @@ class RegistrationAuditService extends BaseService {
     const filter = this.#buildFilter(query);
     const rows = await this.repository.exportRows(filter, MAX_EXPORT);
     const header = [
-      'fecha', 'decision', 'motivo', 'detalle', 'correo', 'dominio',
+      'fecha', 'evento', 'decision', 'motivo', 'detalle', 'correo', 'dominio',
       'ip', 'subred', 'pais', 'captcha', 'senales', 'estado_revision',
     ];
     const lines = [header.join(',')];
-    for (const row of rows) {
+    for (const rawRow of rows) {
+      const row = withDefaults(rawRow);
       lines.push([
         row.createdAt ? new Date(row.createdAt).toISOString() : '',
+        row.eventType ?? AUDIT_EVENT.REGISTRATION,
         row.decision ?? '',
         row.reasonCode ?? '',
         row.reasonDetail ?? '',
@@ -316,15 +321,26 @@ class RegistrationAuditService extends BaseService {
     const ids = Array.isArray(payload.ids)
       ? payload.ids.map(Number).filter((id) => Number.isFinite(id) && id > 0)
       : [];
+    const olderThanDays = payload.olderThanDays === undefined || payload.olderThanDays === null
+      ? null
+      : Number(payload.olderThanDays);
+    const hasOlder = olderThanDays !== null;
 
-    if (!all && !ids.length) {
-      throw HttpError.badRequest('ids or all is required');
+    if (hasOlder && (!Number.isInteger(olderThanDays) || olderThanDays < 1 || olderThanDays > 3650)) {
+      throw HttpError.badRequest('olderThanDays must be an integer between 1 and 3650');
     }
+    const modes = [all, ids.length > 0, hasOlder].filter(Boolean).length;
+    if (!modes) throw HttpError.badRequest('ids, all or olderThanDays is required');
+    if (modes > 1) throw HttpError.badRequest('Choose only one purge mode: ids, all or olderThanDays');
     if (!all && ids.length > MAX_BULK) {
       throw HttpError.badRequest(`At most ${MAX_BULK} ids per request`);
     }
 
-    const filter = all ? {} : { _id: { $in: ids } };
+    const filter = all
+      ? {}
+      : hasOlder
+        ? { createdAt: { $lt: new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000) } }
+        : { _id: { $in: ids } };
     const result = await this.repository.purge(filter);
     this.#invalidateStats();
     return { deleted: result.deleted };
@@ -335,23 +351,28 @@ class RegistrationAuditService extends BaseService {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
+      const todayFilter = { createdAt: { $gte: today } };
       const [
         totalToday,
         allowedToday,
         rejectedToday,
         pendingReview,
         suspiciousToday,
+        registrationsToday,
+        loginsToday,
         topReasons,
         recent,
       ] = await Promise.all([
-        this.countDocuments({ createdAt: { $gte: today } }),
-        this.countDocuments({ createdAt: { $gte: today }, decision: 'allowed' }),
+        this.countDocuments(todayFilter),
+        this.countDocuments({ ...todayFilter, decision: 'allowed' }),
         this.countDocuments({
-          createdAt: { $gte: today },
+          ...todayFilter,
           decision: { $in: ['rejected', 'blocked'] },
         }),
         this.countDocuments({ reviewStatus: REVIEW_STATUS.PENDING, decision: 'rejected' }),
-        this.countDocuments({ createdAt: { $gte: today }, 'signals.0': { $exists: true } }),
+        this.countDocuments({ ...todayFilter, 'signals.0': { $exists: true } }),
+        this.countDocuments({ ...todayFilter, ...eventTypeCondition(AUDIT_EVENT.REGISTRATION) }),
+        this.countDocuments({ ...todayFilter, ...eventTypeCondition(AUDIT_EVENT.LOGIN) }),
         this.repository.topReasons(today),
         this.repository.recent(8),
       ]);
@@ -362,6 +383,8 @@ class RegistrationAuditService extends BaseService {
           allowed: allowedToday,
           rejected: rejectedToday,
           suspicious: suspiciousToday,
+          registrations: registrationsToday,
+          logins: loginsToday,
         },
         pendingReview,
         topReasons: topReasons.map((item) => ({ code: item._id, count: item.count })),
@@ -411,6 +434,12 @@ class RegistrationAuditService extends BaseService {
         throw HttpError.badRequest('signal is not valid');
       }
       filter.signals = query.signal;
+    }
+    if (query.eventType !== undefined && query.eventType !== '') {
+      if (!AUDIT_EVENT_TYPES.includes(query.eventType)) {
+        throw HttpError.badRequest(`eventType must be one of: ${AUDIT_EVENT_TYPES.join(', ')}`);
+      }
+      filter.$and = [...(filter.$and ?? []), eventTypeCondition(query.eventType)];
     }
     if (query.onlySuspicious === 'true') {
       filter['signals.0'] = { $exists: true };
@@ -539,10 +568,29 @@ function restoreUpdate(attempt) {
   };
 }
 
+/** Condición de tipo de evento compatible con documentos previos sin `eventType`. */
+function eventTypeCondition(eventType) {
+  if (eventType === AUDIT_EVENT.LOGIN) {
+    return {
+      $or: [
+        { eventType: AUDIT_EVENT.LOGIN },
+        { eventType: { $exists: false }, requestPath: { $regex: '/login' } },
+      ],
+    };
+  }
+  return {
+    $or: [
+      { eventType: AUDIT_EVENT.REGISTRATION },
+      { eventType: { $exists: false }, $nor: [{ requestPath: { $regex: '/login' } }] },
+    ],
+  };
+}
+
 /** Rellena los campos nuevos en documentos anteriores al flujo de revisión. */
 function withDefaults(row) {
   return {
     ...row,
+    eventType: resolveAuditEventType(row.eventType, row.requestPath),
     reviewStatus: row.reviewStatus ?? REVIEW_STATUS.PENDING,
     reviewNotes: row.reviewNotes ?? '',
     signals: Array.isArray(row.signals) ? row.signals : [],

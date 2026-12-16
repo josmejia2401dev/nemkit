@@ -35,6 +35,7 @@ class AuthService {
       userAgent: deviceInfo.userAgent,
       turnstileToken: payload.turnstileToken,
       requestPath: '/foundation/auth/users/register',
+      eventType: 'registration',
     });
 
     try {
@@ -111,6 +112,7 @@ class AuthService {
       userAgent: deviceInfo.userAgent,
       turnstileToken: deviceInfo.turnstileToken,
       requestPath: '/foundation/auth/users/login',
+      eventType: 'login',
     });
 
     try {
@@ -157,7 +159,7 @@ class AuthService {
         mustChangePassword: user.security?.mustChangePassword ?? false,
       };
     } catch (error) {
-      await registrationSecurity.recordFailedCreation(attempt, error);
+      await registrationSecurity.recordFailedLogin(attempt, error);
       throw error;
     }
   }

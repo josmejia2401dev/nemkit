@@ -3,6 +3,7 @@
 const net = require('net');
 const { DISPOSABLE_EMAIL_DOMAINS } = require('./disposable-domains');
 const { isPublicIp } = require('../../security/ip');
+const { AUDIT_EVENT, AUDIT_EVENT_TYPES } = require('./security.constants');
 
 const DISPOSABLE_SET = new Set(DISPOSABLE_EMAIL_DOMAINS);
 
@@ -159,6 +160,20 @@ function subnetKey(ip) {
   return `${network.toString(16)}::/${prefix}`;
 }
 
+/** Deriva el tipo de evento desde la ruta histórica cuando el campo no existía. */
+function auditEventTypeFromPath(requestPath) {
+  return String(requestPath ?? '').includes('/login')
+    ? AUDIT_EVENT.LOGIN
+    : AUDIT_EVENT.REGISTRATION;
+}
+
+/** Normaliza el tipo de evento: explícito válido o derivado de `requestPath`. */
+function resolveAuditEventType(eventType, requestPath) {
+  return AUDIT_EVENT_TYPES.includes(eventType)
+    ? eventType
+    : auditEventTypeFromPath(requestPath);
+}
+
 /** Recorta texto libre para almacenarlo en auditoría. */
 function truncate(value, max) {
   if (value === null || value === undefined) return null;
@@ -223,6 +238,8 @@ module.exports = {
   normalizeIpBlock,
   ipMatchesCidr,
   subnetKey,
+  auditEventTypeFromPath,
+  resolveAuditEventType,
   truncate,
   toBoolean,
   toList,

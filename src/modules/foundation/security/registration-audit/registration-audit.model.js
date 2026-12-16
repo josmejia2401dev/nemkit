@@ -5,16 +5,21 @@ const {
   REGISTRATION_DECISIONS,
   REGISTRATION_DECISION,
   REGISTRATION_REASONS,
+  AUDIT_EVENT,
+  AUDIT_EVENT_TYPES,
   REVIEW_STATUS,
   REVIEW_STATUSES,
   BOT_SIGNALS,
 } = require('../security.constants');
 
 /**
- * Auditoría inmutable de cada intento de registro.
+ * Auditoría inmutable de cada intento de registro o inicio de sesión.
  * No guarda tokens de Turnstile ni contraseñas.
  */
 const RegistrationAuditSchema = applyPlatformSchema({
+  // `registration` o `login`. Documentos históricos sin este campo se derivan
+  // por `requestPath` al leer/filtrar.
+  eventType: { type: String, enum: AUDIT_EVENT_TYPES, default: AUDIT_EVENT.REGISTRATION, index: true },
   email: { type: String, trim: true, lowercase: true, default: '', maxlength: 254, index: true },
   emailDomain: { type: String, trim: true, lowercase: true, default: '', maxlength: 253, index: true },
   ip: { type: String, trim: true, default: null, maxlength: 64, index: true },

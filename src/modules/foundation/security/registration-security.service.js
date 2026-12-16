@@ -12,6 +12,7 @@ const {
   REGISTRATION_DECISION,
   REGISTRATION_REASON,
   REGISTRATION_REASONS,
+  AUDIT_EVENT,
   BOT_SIGNAL,
 } = require('./security.constants');
 const {
@@ -22,6 +23,7 @@ const {
   truncate,
   isDisposableEmail,
   resolveCountryDecision,
+  resolveAuditEventType,
 } = require('./security.utils');
 
 function reject(statusCode, message, code, extra = {}) {
@@ -67,6 +69,7 @@ class RegistrationSecurityService {
    * @param {string|null} input.userAgent
    * @param {string|null} input.turnstileToken
    * @param {string} [input.requestPath]
+   * @param {'registration'|'login'} [input.eventType]
    * @returns {Promise<Object>} intento evaluado para auditar el resultado final
    */
   async assertAllowed(input = {}) {
@@ -142,7 +145,7 @@ class RegistrationSecurityService {
       if (!error.skipAudit) {
         await this.#audit(attempt, {
           decision: REGISTRATION_DECISION.REJECTED,
-          reasonCode: this.#reasonCode(error),
+          reasonCode: this.#reasonCode(error, attempt.eventType),
           reasonDetail: error.reasonDetail ?? error.message,
         });
       }
@@ -160,7 +163,7 @@ class RegistrationSecurityService {
     });
   }
 
-  /** Audita una falla posterior a la evaluación (p. ej. correo duplicado). */
+  /** Audita una falla posterior a la evaluación del registro (p. ej. correo duplicado). */
   recordFailedCreation(attempt, error) {
     return this.#audit(attempt, {
       decision: REGISTRATION_DECISION.REJECTED,
@@ -169,10 +172,20 @@ class RegistrationSecurityService {
     });
   }
 
+  /** Audita una falla posterior a la evaluación del login. */
+  recordFailedLogin(attempt, error) {
+    return this.#audit(attempt, {
+      decision: REGISTRATION_DECISION.REJECTED,
+      reasonCode: REGISTRATION_REASON.LOGIN_FAILED,
+      reasonDetail: truncate(error?.message ?? 'Login failed', 500),
+    });
+  }
+
   #buildAttempt(input) {
     const email = normalizeEmail(input.email);
     const ip = normalizeIp(input.ip);
     return {
+      eventType: resolveAuditEventType(input.eventType, input.requestPath),
       email,
       emailDomain: emailDomain(email),
       ip,
@@ -210,9 +223,10 @@ class RegistrationSecurityService {
     }
   }
 
-  #reasonCode(error) {
-    return REGISTRATION_REASONS.includes(error?.code)
-      ? error.code
+  #reasonCode(error, eventType) {
+    if (REGISTRATION_REASONS.includes(error?.code)) return error.code;
+    return eventType === AUDIT_EVENT.LOGIN
+      ? REGISTRATION_REASON.LOGIN_FAILED
       : REGISTRATION_REASON.REGISTRATION_FAILED;
   }
 

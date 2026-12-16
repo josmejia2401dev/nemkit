@@ -29,6 +29,7 @@ class AuthEmployeeService {
       userAgent: deviceInfo.userAgent,
       turnstileToken: deviceInfo.turnstileToken,
       requestPath: '/foundation/auth/employees/login',
+      eventType: 'login',
     });
 
     try {
@@ -76,7 +77,7 @@ class AuthEmployeeService {
         refreshToken,
       };
     } catch (error) {
-      await registrationSecurity.recordFailedCreation(attempt, error);
+      await registrationSecurity.recordFailedLogin(attempt, error);
       throw error;
     }
   }

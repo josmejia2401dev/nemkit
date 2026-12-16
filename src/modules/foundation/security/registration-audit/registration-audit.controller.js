@@ -19,7 +19,7 @@ async exportRegistrations(req, res, next) {
     try {
       const { csv, rows, truncated } = await registrationAuditService.exportCsv(req.query);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="intentos-registro.csv"');
+      res.setHeader('Content-Disposition', 'attachment; filename="intentos-acceso.csv"');
       res.setHeader('X-Total-Rows', String(rows));
       res.setHeader('X-Truncated', truncated ? 'true' : 'false');
       return res.send(`\uFEFF${csv}`);

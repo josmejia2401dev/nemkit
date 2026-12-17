@@ -36,7 +36,7 @@ class UsersService extends BaseService {
           fullName: payload.fullName,
           email,
           phone: payload.phone ?? '',
-          documentType: payload.documentType,
+          documentType: payload.documentType ?? 'CC',
           documentNumber: payload.documentNumber ?? '',
           companyName: payload.companyName ?? '',
           businessType: payload.businessType === 'restaurant' ? 'restaurant' : 'retail',

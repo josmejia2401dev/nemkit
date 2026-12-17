@@ -18,6 +18,14 @@ class EmployeesProfileController {
 
   async update(req, res, next) {
     try {
+      if (Object.prototype.hasOwnProperty.call(req.body ?? {}, 'email')) {
+        return res.status(400).json({
+          success: false,
+          error: 'Validation Error',
+          message: 'Email cannot be changed from profile',
+          metadata: { requestId: req.requestId ?? null },
+        });
+      }
       const { errorResponse, sanitized } = profileSchema.check(req.body ?? {}, req);
       if (errorResponse) return res.status(400).json(errorResponse);
       return success(res, await employeesProfileService.update(req.user.actorId, sanitized), 'Profile updated');

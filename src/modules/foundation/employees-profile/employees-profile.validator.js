@@ -3,8 +3,8 @@
 const { createValidator } = require('../internal');
 
 const profileSchema = createValidator({
+  // El correo electrónico es el identificador de la cuenta y no se edita aquí.
   name: { type: 'string', required: true, trim: true, minLength: 2, maxLength: 100 },
-  email: { type: 'email', required: true, trim: true, lowercase: true, maxLength: 254 },
   phone: { type: 'string', trim: true, maxLength: 40 },
 });
 

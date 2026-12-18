@@ -134,6 +134,12 @@ const campaignsQuerySchema = createValidator({
   limit: { type: 'number', toNumber: true, min: 1, max: 100, custom: isInteger },
 });
 
+const inboxQuerySchema = campaignsQuerySchema;
+
+const campaignIdSchema = createValidator({
+  campaignId: { type: 'number', required: true, toNumber: true, min: 1, custom: isInteger },
+});
+
 module.exports = {
   registerSchema,
   heartbeatSchema,
@@ -141,6 +147,8 @@ module.exports = {
   listQuerySchema,
   sendSchema,
   campaignsQuerySchema,
+  inboxQuerySchema,
+  campaignIdSchema,
   validatePushEndpoint,
   validateSubscriptionKeys,
 };

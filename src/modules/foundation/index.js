@@ -54,6 +54,7 @@ function createFoundation(options = {}) {
     PushDevice: require('./push/push.model').PushDevice,
     PushCampaign: require('./push/push.model').PushCampaign,
     PushDelivery: require('./push/push.model').PushDelivery,
+    PushRead: require('./push/push.model').PushRead,
   };
 
   const services = {

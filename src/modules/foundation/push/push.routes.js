@@ -10,6 +10,9 @@ tenantRouter.post('/devices', c.register.bind(c));
 tenantRouter.post('/devices/heartbeat', c.heartbeat.bind(c));
 tenantRouter.get('/devices/me', c.listMine.bind(c));
 tenantRouter.delete('/devices/:id', c.unregister.bind(c));
+tenantRouter.get('/inbox', c.inbox.bind(c));
+tenantRouter.post('/inbox/read-all', c.markAllInboxRead.bind(c));
+tenantRouter.post('/inbox/:campaignId/read', c.markInboxRead.bind(c));
 
 /** Endpoints de superadministrador (montados bajo requireSuperAdmin). */
 const sysRouter = express.Router();

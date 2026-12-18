@@ -206,6 +206,27 @@ class PushService {
     return { id: deviceId, removed: true };
   }
 
+  async listInbox(actorInput, query = {}) {
+    const actor = normalizeActor(actorInput);
+    const page = query.page ?? DEFAULT_PAGE;
+    const limit = query.limit ?? DEFAULT_LIMIT;
+    return this.repository.listInbox(actor, { page, limit });
+  }
+
+  async markInboxRead(actorInput, campaignId) {
+    const actor = normalizeActor(actorInput);
+    const delivered = await this.repository.hasSentDelivery(actor, campaignId);
+    if (!delivered) throw HttpError.notFound('Notification not found');
+    const at = new Date();
+    const read = await this.repository.markInboxRead(actor, campaignId, at);
+    return { campaignId, readAt: read?.readAt ?? at };
+  }
+
+  async markAllInboxRead(actorInput) {
+    const actor = normalizeActor(actorInput);
+    return this.repository.markAllInboxRead(actor);
+  }
+
   async listDevicesForAdmin(query = {}) {
     const config = getPushConfig();
     const now = Date.now();

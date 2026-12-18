@@ -9,6 +9,8 @@ const {
   listQuerySchema,
   sendSchema,
   campaignsQuerySchema,
+  inboxQuerySchema,
+  campaignIdSchema,
 } = require('./push.validator');
 
 function check(schema, data, req, res) {
@@ -88,6 +90,43 @@ class PushController {
       const params = check(deviceIdSchema, req.params, req, res);
       if (!params) return;
       return success(res, await service.unregisterOwn(actorFromRequest(req), params.id), 'Dispositivo eliminado');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async inbox(req, res, next) {
+    try {
+      const query = check(inboxQuerySchema, req.query, req, res);
+      if (!query) return;
+      const result = await service.listInbox(actorFromRequest(req), query);
+      return success(res, result.data, 'OK', 200, {
+        pagination: result.pagination,
+        unread: result.unread,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async markInboxRead(req, res, next) {
+    try {
+      const params = check(campaignIdSchema, req.params, req, res);
+      if (!params) return;
+      const result = await service.markInboxRead(actorFromRequest(req), params.campaignId);
+      return success(res, result, 'Notificación marcada como leída');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async markAllInboxRead(req, res, next) {
+    try {
+      return success(
+        res,
+        await service.markAllInboxRead(actorFromRequest(req)),
+        'Notificaciones marcadas como leídas',
+      );
     } catch (error) {
       next(error);
     }

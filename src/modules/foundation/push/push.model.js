@@ -74,14 +74,30 @@ const PushDeliverySchema = applyPlatformSchema({
 PushDeliverySchema.index({ campaignId: 1 });
 PushDeliverySchema.index({ deviceId: 1, createdAt: -1 });
 
+/**
+ * Estado de lectura del aviso por cuenta (no por dispositivo) para que la
+ * campanita sincronice web y móvil. `campaignId` referencia la campaña push.
+ */
+const PushReadSchema = applyPlatformSchema({
+  accountType: { type: String, enum: ACCOUNT_TYPES, required: true },
+  accountId: { type: Number, required: true },
+  campaignId: { type: Number, required: true },
+  readAt: { type: Date, required: true },
+});
+
+PushReadSchema.index({ accountType: 1, accountId: 1, campaignId: 1 }, { unique: true });
+PushReadSchema.index({ accountType: 1, accountId: 1, readAt: -1 });
+
 const PushDevice = mongoose.model('foundation_push_devices', PushDeviceSchema, 'foundation_push_devices');
 const PushCampaign = mongoose.model('foundation_push_campaigns', PushCampaignSchema, 'foundation_push_campaigns');
 const PushDelivery = mongoose.model('foundation_push_deliveries', PushDeliverySchema, 'foundation_push_deliveries');
+const PushRead = mongoose.model('foundation_push_reads', PushReadSchema, 'foundation_push_reads');
 
 module.exports = {
   PushDevice,
   PushCampaign,
   PushDelivery,
+  PushRead,
   PUSH_ACCOUNT_TYPES: ACCOUNT_TYPES,
   PUSH_PLATFORMS: PLATFORMS,
   PUSH_CAMPAIGN_TARGET_TYPES: CAMPAIGN_TARGET_TYPES,

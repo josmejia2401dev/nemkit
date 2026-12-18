@@ -51,6 +51,9 @@ function createFoundation(options = {}) {
     SecurityCountry: require('./security/security-country/security-country.model'),
     SecurityException: require('./security/security-exceptions/security-exception.model'),
     LegalAcceptance: require('./legal/legal.model'),
+    PushDevice: require('./push/push.model').PushDevice,
+    PushCampaign: require('./push/push.model').PushCampaign,
+    PushDelivery: require('./push/push.model').PushDelivery,
   };
 
   const services = {
@@ -79,6 +82,7 @@ function createFoundation(options = {}) {
     securityCountries: require('./security/security-country/security-country.service').securityCountryService,
     securityExceptions: require('./security/security-exceptions/security-exception.service').securityExceptionService,
     legal: require('./legal/legal.service').legalService,
+    push: require('./push/push.service').pushService,
   };
 
   const middlewares = {

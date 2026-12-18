@@ -15,6 +15,53 @@ const DEFAULT_ROLES = Object.freeze([
 
 const DEFAULT_BUSINESS_TYPES = Object.freeze(['retail', 'restaurant']);
 
+const DEFAULT_PUSH_CONFIG = Object.freeze({
+  transport: 'webpush',
+  vapidPublicKey: '',
+  vapidPrivateKey: '',
+  vapidSubject: '',
+  ttlSeconds: 86_400,
+  urgency: 'normal',
+  onlineThresholdMs: 180_000,
+  heartbeatIntervalMs: 60_000,
+  timeoutMs: 10_000,
+  concurrency: 8,
+});
+
+function clampInt(value, fallback, min, max) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(num)));
+}
+
+/**
+ * Normaliza la configuración de Web Push desde las opciones del proyecto o,
+ * como respaldo, desde las variables de entorno estándar.
+ */
+function normalizePushConfig(push = {}, env = {}) {
+  const source = push && typeof push === 'object' ? push : {};
+  const pick = (key, envKey) => source[key] ?? env[envKey];
+  const urgency = String(pick('urgency', 'PUSH_URGENCY') ?? 'normal').trim().toLowerCase();
+  const transport = String(pick('transport', 'PUSH_TRANSPORT') ?? 'webpush').trim().toLowerCase();
+  const vapidPublicKey = String(pick('vapidPublicKey', 'VAPID_PUBLIC_KEY') ?? '').trim();
+  const vapidPrivateKey = String(pick('vapidPrivateKey', 'VAPID_PRIVATE_KEY') ?? '').trim();
+  const vapidSubject = String(pick('vapidSubject', 'VAPID_SUBJECT') ?? '').trim();
+
+  return Object.freeze({
+    transport: transport === 'mock' ? 'mock' : 'webpush',
+    vapidPublicKey,
+    vapidPrivateKey,
+    vapidSubject,
+    enabled: Boolean(vapidPublicKey && vapidPrivateKey && vapidSubject),
+    ttlSeconds: clampInt(pick('ttlSeconds', 'PUSH_TTL_SECONDS'), DEFAULT_PUSH_CONFIG.ttlSeconds, 0, 2_419_200),
+    urgency: ['very-low', 'low', 'normal', 'high'].includes(urgency) ? urgency : DEFAULT_PUSH_CONFIG.urgency,
+    onlineThresholdMs: clampInt(pick('onlineThresholdMs', 'PUSH_ONLINE_THRESHOLD_MS'), DEFAULT_PUSH_CONFIG.onlineThresholdMs, 60_000, 3_600_000),
+    heartbeatIntervalMs: clampInt(pick('heartbeatIntervalMs', 'PUSH_HEARTBEAT_INTERVAL_MS'), DEFAULT_PUSH_CONFIG.heartbeatIntervalMs, 15_000, 300_000),
+    timeoutMs: clampInt(pick('timeoutMs', 'PUSH_TIMEOUT_MS'), DEFAULT_PUSH_CONFIG.timeoutMs, 1_000, 30_000),
+    concurrency: clampInt(pick('concurrency', 'PUSH_CONCURRENCY'), DEFAULT_PUSH_CONFIG.concurrency, 1, 25),
+  });
+}
+
 let state = null;
 let jwtManager = null;
 
@@ -56,6 +103,7 @@ function configureFoundation(options = {}) {
     notifier: options.notifier ?? null,
     emailVerification: options.emailVerification === true,
     geolocation: options.geolocation ?? null,
+    push: normalizePushConfig(options.push, options.env),
   };
 
   jwtManager = null;
@@ -83,6 +131,7 @@ function getMetrics() { return getContext().metrics; }
 function getProductName() { return getContext().productName; }
 function getNotifier() { return getContext().notifier; }
 function getGeolocation() { return getContext().geolocation; }
+function getPushConfig() { return getContext().push; }
 function isEmailVerificationEnabled() { return getContext().emailVerification === true; }
 
 /**
@@ -107,6 +156,8 @@ function getJwtManager() {
 module.exports = {
   DEFAULT_ROLES,
   DEFAULT_BUSINESS_TYPES,
+  DEFAULT_PUSH_CONFIG,
+  normalizePushConfig,
   configureFoundation,
   isConfigured,
   getContext,
@@ -120,6 +171,7 @@ module.exports = {
   getProductName,
   getNotifier,
   getGeolocation,
+  getPushConfig,
   isEmailVerificationEnabled,
   getJwtManager,
 };

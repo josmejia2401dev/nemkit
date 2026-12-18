@@ -227,6 +227,15 @@ class PushService {
     return this.repository.markAllInboxRead(actor);
   }
 
+  async deleteInboxItem(actorInput, campaignId) {
+    const actor = normalizeActor(actorInput);
+    const delivered = await this.repository.hasSentDelivery(actor, campaignId);
+    if (!delivered) throw HttpError.notFound('Notification not found');
+    const deletedAt = new Date();
+    await this.repository.hideInboxItem(actor, campaignId, deletedAt);
+    return { campaignId, deleted: true, deletedAt };
+  }
+
   async listDevicesForAdmin(query = {}) {
     const config = getPushConfig();
     const now = Date.now();
@@ -373,6 +382,12 @@ class PushService {
     if (!campaign) throw HttpError.notFound('Campaign not found');
     const deliveries = await this.repository.listDeliveriesByCampaign(campaignId);
     return { ...campaign, deliveries };
+  }
+
+  async deleteCampaign(campaignId, actorId = null) {
+    const campaign = await this.repository.deleteCampaign(campaignId, actorId);
+    if (!campaign) throw HttpError.notFound('Campaign not found');
+    return { id: campaign.id, deleted: true };
   }
 
   async resolveDeliveryTargets(payload) {

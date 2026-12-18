@@ -132,6 +132,17 @@ class PushController {
     }
   }
 
+  async deleteInboxItem(req, res, next) {
+    try {
+      const params = check(campaignIdSchema, req.params, req, res);
+      if (!params) return;
+      const result = await service.deleteInboxItem(actorFromRequest(req), params.campaignId);
+      return success(res, result, 'Notificación eliminada');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async sysListDevices(req, res, next) {
     try {
       const query = check(listQuerySchema, req.query, req, res);
@@ -200,6 +211,20 @@ class PushController {
       const params = check(deviceIdSchema, req.params, req, res);
       if (!params) return;
       return success(res, await service.getCampaign(params.id));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async sysDeleteCampaign(req, res, next) {
+    try {
+      const params = check(deviceIdSchema, req.params, req, res);
+      if (!params) return;
+      return success(
+        res,
+        await service.deleteCampaign(params.id, req.user.id),
+        'Notificación eliminada',
+      );
     } catch (error) {
       next(error);
     }

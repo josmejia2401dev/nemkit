@@ -13,6 +13,7 @@ tenantRouter.delete('/devices/:id', c.unregister.bind(c));
 tenantRouter.get('/inbox', c.inbox.bind(c));
 tenantRouter.post('/inbox/read-all', c.markAllInboxRead.bind(c));
 tenantRouter.post('/inbox/:campaignId/read', c.markInboxRead.bind(c));
+tenantRouter.delete('/inbox/:campaignId', c.deleteInboxItem.bind(c));
 
 /** Endpoints de superadministrador (montados bajo requireSuperAdmin). */
 const sysRouter = express.Router();
@@ -22,5 +23,6 @@ sysRouter.delete('/devices/:id', c.sysRevokeDevice.bind(c));
 sysRouter.post('/send', c.sysSend.bind(c));
 sysRouter.get('/campaigns', c.sysListCampaigns.bind(c));
 sysRouter.get('/campaigns/:id', c.sysGetCampaign.bind(c));
+sysRouter.delete('/campaigns/:id', c.sysDeleteCampaign.bind(c));
 
 module.exports = { tenantRouter, sysRouter };

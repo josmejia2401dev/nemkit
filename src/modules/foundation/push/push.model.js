@@ -75,14 +75,15 @@ PushDeliverySchema.index({ campaignId: 1 });
 PushDeliverySchema.index({ deviceId: 1, createdAt: -1 });
 
 /**
- * Estado de lectura del aviso por cuenta (no por dispositivo) para que la
- * campanita sincronice web y móvil. `campaignId` referencia la campaña push.
+ * Estado del aviso por cuenta (no por dispositivo): lectura y eliminación de
+ * la bandeja para sincronizar web y móvil. `campaignId` referencia la campaña.
  */
 const PushReadSchema = applyPlatformSchema({
   accountType: { type: String, enum: ACCOUNT_TYPES, required: true },
   accountId: { type: Number, required: true },
   campaignId: { type: Number, required: true },
-  readAt: { type: Date, required: true },
+  readAt: { type: Date, default: null },
+  deletedAt: { type: Date, default: null },
 });
 
 PushReadSchema.index({ accountType: 1, accountId: 1, campaignId: 1 }, { unique: true });

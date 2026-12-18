@@ -381,6 +381,17 @@ class PushRepository extends MongoRepository {
     return this.normalizeOutput(doc);
   }
 
+  async deleteCampaign(id, actorId = null) {
+    const doc = await this._applyTimeout(
+      this.campaignModel.findOneAndUpdate(
+        { _id: id, recordStatus: { $ne: RECORD_STATUS.DELETED } },
+        { $set: { recordStatus: RECORD_STATUS.DELETED, updatedBy: actorId } },
+        { returnDocument: 'after' },
+      ),
+    );
+    return this.normalizeOutput(doc);
+  }
+
   async listCampaigns({ page = 1, limit = 20 } = {}) {
     const query = { recordStatus: { $ne: RECORD_STATUS.DELETED } };
     const skip = (page - 1) * limit;
@@ -476,7 +487,18 @@ class PushRepository extends MongoRepository {
             as: 'reads',
           },
         },
-        { $addFields: { isRead: { $gt: [{ $size: '$reads' }, 0] } } },
+        { $addFields: { readState: { $arrayElemAt: ['$reads', 0] } } },
+        {
+          $addFields: {
+            isDeleted: {
+              $ne: [{ $ifNull: ['$readState.deletedAt', null] }, null],
+            },
+            isRead: {
+              $ne: [{ $ifNull: ['$readState.readAt', null] }, null],
+            },
+          },
+        },
+        { $match: { isDeleted: false } },
         {
           $facet: {
             data: [
@@ -516,16 +538,24 @@ class PushRepository extends MongoRepository {
   }
 
   async hasSentDelivery(actor, campaignId) {
-    const exists = await this._applyTimeout(
-      this.deliveryModel.exists({
-        campaignId,
-        accountType: actor.accountType,
-        accountId: actor.accountId,
-        status: 'sent',
-        recordStatus: { $ne: RECORD_STATUS.DELETED },
-      }),
-    );
-    return Boolean(exists);
+    const [deliveryExists, campaignExists] = await Promise.all([
+      this._applyTimeout(
+        this.deliveryModel.exists({
+          campaignId,
+          accountType: actor.accountType,
+          accountId: actor.accountId,
+          status: 'sent',
+          recordStatus: { $ne: RECORD_STATUS.DELETED },
+        }),
+      ),
+      this._applyTimeout(
+        this.campaignModel.exists({
+          _id: campaignId,
+          recordStatus: { $ne: RECORD_STATUS.DELETED },
+        }),
+      ),
+    ]);
+    return Boolean(deliveryExists && campaignExists);
   }
 
   async markInboxRead(actor, campaignId, at = new Date()) {
@@ -535,6 +565,20 @@ class PushRepository extends MongoRepository {
         {
           $set: { readAt: at, recordStatus: RECORD_STATUS.ACTIVE },
           $setOnInsert: { _id: UniqueNumberUtil.generateRaw() },
+        },
+        { upsert: true, returnDocument: 'after' },
+      ),
+    );
+    return this.normalizeOutput(doc);
+  }
+
+  async hideInboxItem(actor, campaignId, at = new Date()) {
+    const doc = await this._applyTimeout(
+      this.readModel.findOneAndUpdate(
+        { accountType: actor.accountType, accountId: actor.accountId, campaignId },
+        {
+          $set: { deletedAt: at, recordStatus: RECORD_STATUS.ACTIVE },
+          $setOnInsert: { _id: UniqueNumberUtil.generateRaw(), readAt: null },
         },
         { upsert: true, returnDocument: 'after' },
       ),

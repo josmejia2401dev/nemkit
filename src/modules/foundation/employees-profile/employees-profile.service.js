@@ -1,7 +1,9 @@
 'use strict';
 
-const { HttpError, hashPassword, comparePassword } = require('../internal');
+const { HttpError, hashPassword, comparePassword, validatePassword } = require('../internal');
 const { employeesService } = require('../employees/employees.service');
+const { tokensService } = require('../tokens/tokens.service');
+const { passwordResetSecurity } = require('../security/password-reset-security');
 
 /**
  * Perfil del EMPLEADO autenticado: consulta y edita sus propios datos y cambia
@@ -39,9 +41,26 @@ class EmployeesProfileService {
     }
   }
 
-  async changePassword(employeeId, currentPassword, newPassword) {
+  async changePassword(employeeId, currentPassword, newPassword, deviceInfo = {}) {
     const employee = await employeesService.findByIdWithPassword(employeeId);
-    if (!employee || !(await comparePassword(currentPassword, employee.passwordHash))) {
+    if (!employee) throw HttpError.badRequest('Current password is incorrect');
+
+    await passwordResetSecurity.assertAllowed({
+      email: employee.email,
+      ip: deviceInfo.ip ?? null,
+      userAgent: deviceInfo.userAgent ?? null,
+      turnstileToken: deviceInfo.turnstileToken,
+      requestPath: deviceInfo.requestPath ?? '/foundation/employees/profile/password',
+      eventType: 'change_password',
+    });
+
+    const passwordError = validatePassword(newPassword, {
+      email: employee.email,
+      fullName: employee.name,
+    });
+    if (passwordError) throw HttpError.badRequest(passwordError);
+
+    if (!(await comparePassword(currentPassword, employee.passwordHash))) {
       throw HttpError.badRequest('Current password is incorrect');
     }
     const passwordHash = await hashPassword(newPassword);
@@ -49,6 +68,7 @@ class EmployeesProfileService {
       passwordHash,
       'security.mustChangePassword': false,
     }, employeeId);
+    await tokensService.revokeAllSessions(employeeId);
   }
 }
 

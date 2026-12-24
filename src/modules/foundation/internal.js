@@ -19,4 +19,5 @@ module.exports = {
   ...require('../cache'),
   ...require('../helpers'),
   ...require('../validators'),
+  ...require('./security/password-policy'),
 };

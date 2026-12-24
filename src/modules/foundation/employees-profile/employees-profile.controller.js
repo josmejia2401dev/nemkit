@@ -1,6 +1,7 @@
 'use strict';
 
 const { success } = require('../internal');
+const { resolveClientIp } = require('../security/request-context');
 const { employeesProfileService } = require('./employees-profile.service');
 const { profileSchema, passwordSchema } = require('./employees-profile.validator');
 
@@ -36,9 +37,25 @@ class EmployeesProfileController {
     try {
       const { errorResponse, sanitized } = passwordSchema.check(req.body ?? {}, req);
       if (errorResponse) return res.status(400).json(errorResponse);
-      await employeesProfileService.changePassword(req.user.actorId, sanitized.currentPassword, sanitized.newPassword);
+      await employeesProfileService.changePassword(
+        req.user.actorId,
+        sanitized.currentPassword,
+        sanitized.newPassword,
+        this.#device(req, sanitized.turnstileToken),
+      );
       return success(res, null, 'Password changed successfully');
     } catch (error) { next(error); }
+  }
+
+  #device(req, turnstileToken) {
+    return {
+      ip: resolveClientIp(req),
+      userAgent: typeof req.headers['user-agent'] === 'string'
+        ? req.headers['user-agent'].slice(0, 512)
+        : null,
+      requestPath: String(req.originalUrl ?? req.path ?? '').split('?')[0] || undefined,
+      turnstileToken,
+    };
   }
 }
 

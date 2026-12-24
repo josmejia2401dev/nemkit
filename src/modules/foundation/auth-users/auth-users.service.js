@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { HttpError, hashPassword, comparePassword } = require('../internal');
+const { HttpError, hashPassword, comparePassword, sha256, validatePassword } = require('../internal');
 const { ACCOUNT_TYPE } = require('../foundation.constants');
 const { getEnv, getLogger, getJwtManager, isEmailVerificationEnabled } = require('../context');
 const { usersService } = require('../users/users.service');
@@ -16,6 +16,7 @@ const {
 } = require('../auth-otp/otp.service');
 const { sendPasswordResetEmail } = require('../auth-reset/password-reset.email');
 const { registrationSecurity } = require('../security/registration-security.service');
+const { passwordResetSecurity } = require('../security/password-reset-security');
 const { blockedEmailService } = require('../security/blocked-emails/blocked-email.service');
 const { blockedIpService } = require('../security/blocked-ips/blocked-ip.service');
 const { legalService } = require('../legal/legal.service');
@@ -206,7 +207,16 @@ class AuthService {
    * Responde de forma neutra (no revela si el email existe).
    * En un entorno real, el token se enviaría por email; aquí se retorna para MVP/dev.
    */
-  async forgotPassword(email) {
+  async forgotPassword(email, deviceInfo = {}) {
+    await passwordResetSecurity.assertAllowed({
+      email,
+      ip: deviceInfo.ip ?? null,
+      userAgent: deviceInfo.userAgent ?? null,
+      turnstileToken: deviceInfo.turnstileToken,
+      requestPath: deviceInfo.requestPath ?? '/foundation/auth/users/forgot-password',
+      eventType: 'password_reset',
+    });
+
     const normalizedEmail = String(email ?? '').trim().toLowerCase();
     const user = await usersService.findByEmail(normalizedEmail);
     // Respuesta neutra siempre — no filtrar existencia de cuentas.
@@ -218,7 +228,7 @@ class AuthService {
     const resetToken = crypto.randomBytes(32).toString('hex');
     const expires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
     await usersService.updateLoginSecurity(user.id, {
-      'security.passwordResetToken': resetToken,
+      'security.passwordResetToken': sha256(resetToken),
       'security.passwordResetExpires': expires,
     });
 
@@ -248,21 +258,36 @@ class AuthService {
       });
     }
 
-    // MVP/dev: se retorna el token para poder probar el flujo sin email.
+    // Solo en desarrollo se retorna el token en claro para pruebas locales.
     const response = { message: 'If the email exists, a reset link has been sent' };
-    if (getEnv().NODE_ENV !== 'production') response.resetToken = resetToken;
+    if (getEnv().NODE_ENV === 'development') response.resetToken = resetToken;
     return response;
   }
 
   /**
    * Restablece la contraseña usando el token de reset.
    */
-  async resetPassword(token, newPassword) {
+  async resetPassword(token, newPassword, deviceInfo = {}) {
     if (!token || !newPassword) throw HttpError.badRequest('Token and new password are required');
-    if (newPassword.length < 6) throw HttpError.badRequest('Password must be at least 6 characters');
+    await passwordResetSecurity.assertAllowed({
+      email: null,
+      ip: deviceInfo.ip ?? null,
+      userAgent: deviceInfo.userAgent ?? null,
+      turnstileToken: deviceInfo.turnstileToken,
+      requestPath: deviceInfo.requestPath ?? '/foundation/auth/users/reset-password',
+      eventType: 'password_reset',
+    });
+    const passwordError = validatePassword(newPassword);
+    if (passwordError) throw HttpError.badRequest(passwordError);
 
-    const user = await usersService.findByResetToken(token);
+    const user = await usersService.findByResetToken(sha256(token));
     if (!user) throw HttpError.badRequest('Invalid or expired reset token');
+
+    const personalPasswordError = validatePassword(newPassword, {
+      email: user.email,
+      fullName: user.fullName,
+    });
+    if (personalPasswordError) throw HttpError.badRequest(personalPasswordError);
 
     const expires = user.security?.passwordResetExpires;
     if (!expires || new Date(expires) < new Date()) throw HttpError.badRequest('Invalid or expired reset token');

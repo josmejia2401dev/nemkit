@@ -4,9 +4,13 @@
 module.exports = {
   ...require('./security.constants'),
   ...require('./security.utils'),
+  ...require('./security.utils'),
+  ...require('./password-policy'),
   ...require('./security.config'),
   ...require('./security.countries'),
   ...require('./request-context'),
+  passwordResetSecurity: require('./password-reset-security').passwordResetSecurity,
+  createRateLimiter: require('./password-reset-security').createRateLimiter,
   blockedEmailModel: require('./blocked-emails/blocked-email.model'),
   blockedIpModel: require('./blocked-ips/blocked-ip.model'),
   registrationAuditModel: require('./registration-audit/registration-audit.model'),

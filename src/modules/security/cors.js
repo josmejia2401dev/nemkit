@@ -29,7 +29,7 @@ const createCorsMiddleware = (options = {}) => {
   const methods = options.methods ?? ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
   const allowedHeaders = options.allowedHeaders ?? [
     'Origin', 'X-Requested-With', 'Content-Type', 'Accept',
-    'Authorization', 'X-Request-ID', 'Range',
+    'Authorization', 'X-Request-ID', 'Range', 'X-CSRF-Token',
   ];
   const exposeHeaders = options.exposeHeaders ?? [
     'X-Request-ID', 'Content-Range', 'Content-Length',

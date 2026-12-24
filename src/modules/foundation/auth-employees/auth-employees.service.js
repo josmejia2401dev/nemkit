@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { HttpError, comparePassword } = require('../internal');
+const { HttpError, comparePassword, sha256, validatePassword } = require('../internal');
 const { getEnv, getLogger, getJwtManager } = require('../context');
 const { employeesService } = require('../employees/employees.service');
 const { usersService } = require('../users/users.service');
@@ -10,6 +10,7 @@ const { blockedEmailService } = require('../security/blocked-emails/blocked-emai
 const { sendPasswordResetEmail } = require('../auth-reset/password-reset.email');
 const { blockedIpService } = require('../security/blocked-ips/blocked-ip.service');
 const { registrationSecurity } = require('../security/registration-security.service');
+const { passwordResetSecurity } = require('../security/password-reset-security');
 const { EMPLOYEE_ROLE_TO_USER_ROLES, EMPLOYEE_STATUS } = require('../foundation.constants');
 
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -107,7 +108,16 @@ class AuthEmployeeService {
     return { accessToken, refreshToken: newRefreshToken };
   }
 
-  async forgotPassword(email) {
+  async forgotPassword(email, deviceInfo = {}) {
+    await passwordResetSecurity.assertAllowed({
+      email,
+      ip: deviceInfo.ip ?? null,
+      userAgent: deviceInfo.userAgent ?? null,
+      turnstileToken: deviceInfo.turnstileToken,
+      requestPath: deviceInfo.requestPath ?? '/foundation/auth/employees/forgot-password',
+      eventType: 'password_reset',
+    });
+
     const normalizedEmail = String(email ?? '').trim().toLowerCase();
     const employee = await employeesService.findByEmailWithPassword(normalizedEmail);
     if (!employee) {
@@ -118,7 +128,7 @@ class AuthEmployeeService {
     const resetToken = crypto.randomBytes(32).toString('hex');
     const expires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
     await employeesService.updateLoginSecurity(employee.id, {
-      'security.passwordResetToken': resetToken,
+      'security.passwordResetToken': sha256(resetToken),
       'security.passwordResetExpires': expires,
     });
 
@@ -147,16 +157,32 @@ class AuthEmployeeService {
     }
 
     const response = { message: 'If the email exists, a reset link has been sent' };
-    if (getEnv().NODE_ENV !== 'production') response.resetToken = resetToken;
+    if (getEnv().NODE_ENV === 'development') response.resetToken = resetToken;
     return response;
   }
 
-  async resetPassword(token, newPassword) {
+  async resetPassword(token, newPassword, deviceInfo = {}) {
     if (!token || !newPassword) throw HttpError.badRequest('Token and new password are required');
-    if (newPassword.length < 6) throw HttpError.badRequest('Password must be at least 6 characters');
+    await passwordResetSecurity.assertAllowed({
+      email: null,
+      ip: deviceInfo.ip ?? null,
+      userAgent: deviceInfo.userAgent ?? null,
+      turnstileToken: deviceInfo.turnstileToken,
+      requestPath: deviceInfo.requestPath ?? '/foundation/auth/employees/reset-password',
+      eventType: 'password_reset',
+    });
+    const passwordError = validatePassword(newPassword);
+    if (passwordError) throw HttpError.badRequest(passwordError);
 
-    const employee = await employeesService.findByResetToken(token);
+    const employee = await employeesService.findByResetToken(sha256(token));
     if (!employee) throw HttpError.badRequest('Invalid or expired reset token');
+
+    const personalPasswordError = validatePassword(newPassword, {
+      email: employee.email,
+      fullName: employee.name,
+    });
+    if (personalPasswordError) throw HttpError.badRequest(personalPasswordError);
+
     const expires = employee.security?.passwordResetExpires;
     if (!expires || new Date(expires) < new Date()) throw HttpError.badRequest('Invalid or expired reset token');
 

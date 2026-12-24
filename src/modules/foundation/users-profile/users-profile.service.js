@@ -1,7 +1,9 @@
 'use strict';
 
-const { HttpError, hashPassword, comparePassword } = require('../internal');
+const { HttpError, hashPassword, comparePassword, validatePassword } = require('../internal');
 const { usersService } = require('../users/users.service');
+const { tokensService } = require('../tokens/tokens.service');
+const { passwordResetSecurity } = require('../security/password-reset-security');
 
 class ProfileService {
   async get(userId) {
@@ -92,14 +94,32 @@ class ProfileService {
     }
   }
 
-  async changePassword(userId, currentPassword, newPassword) {
+  async changePassword(userId, currentPassword, newPassword, deviceInfo = {}) {
     const user = await usersService.findByIdWithPassword(userId);
-    if (!user || !(await comparePassword(currentPassword, user.passwordHash))) {
+    if (!user) throw HttpError.badRequest('Current password is incorrect');
+
+    await passwordResetSecurity.assertAllowed({
+      email: user.email,
+      ip: deviceInfo.ip ?? null,
+      userAgent: deviceInfo.userAgent ?? null,
+      turnstileToken: deviceInfo.turnstileToken,
+      requestPath: deviceInfo.requestPath ?? '/foundation/users/profile/password',
+      eventType: 'change_password',
+    });
+
+    const passwordError = validatePassword(newPassword, {
+      email: user.email,
+      fullName: user.fullName,
+    });
+    if (passwordError) throw HttpError.badRequest(passwordError);
+
+    if (!(await comparePassword(currentPassword, user.passwordHash))) {
       throw HttpError.badRequest('Current password is incorrect');
     }
 
     const passwordHash = await hashPassword(newPassword);
     await usersService.updateById(userId, { passwordHash }, userId);
+    await tokensService.revokeAllSessions(userId);
   }
 }
 

@@ -1,6 +1,6 @@
 'use strict';
 
-const { BaseService, HttpError, hashPassword, UniqueNumberUtil, RECORD_STATUS } = require('../internal');
+const { BaseService, HttpError, hashPassword, UniqueNumberUtil, RECORD_STATUS, validatePassword } = require('../internal');
 const { UsersRepository } = require('./users.repository');
 const { ACCOUNT_TYPE } = require('../foundation.constants');
 
@@ -72,9 +72,8 @@ class UsersService extends BaseService {
     const email = String(payload.email ?? '').trim().toLowerCase();
     const fullName = String(payload.fullName ?? '').trim();
     if (!email || !fullName) throw HttpError.badRequest('Employee name and email are required');
-    if (typeof payload.password !== 'string' || payload.password.length < 6) {
-      throw HttpError.badRequest('password must be at least 6 characters');
-    }
+    const invalidPassword = validatePassword(payload.password, { email, fullName });
+    if (invalidPassword) throw HttpError.badRequest(invalidPassword);
     if (!Number.isInteger(payload.userId) || payload.userId < 1) {
       throw HttpError.badRequest('userId must be a positive integer');
     }

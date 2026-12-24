@@ -1,6 +1,6 @@
 'use strict';
 
-const { createValidator, PATTERNS } = require('../internal');
+const { createValidator, PATTERNS, validatePassword } = require('../internal');
 const { LEGAL_ACCEPTANCE_REQUIRED_MESSAGE } = require('../legal/legal.constants');
 
 const registerSchema = createValidator({
@@ -19,7 +19,15 @@ const registerSchema = createValidator({
   companyName: { type: 'string', trim: true, maxLength: 100 },
   businessType: { type: 'string', enum: ['retail', 'restaurant'] },
   email: { type: 'email', required: true, trim: true, lowercase: true, maxLength: 254 },
-  password: { type: 'string', required: true, minLength: 6, maxLength: 128 },
+  password: {
+    type: 'string',
+    required: true,
+    maxLength: 128,
+    custom: (value, _field, data) => validatePassword(value, {
+      email: data?.email,
+      fullName: data?.fullName,
+    }),
+  },
   // Token de Cloudflare Turnstile. Se valida en el motor de seguridad del
   // foundation; aquí solo se transporta sin persistirse.
   turnstileToken: { type: 'string', trim: true, maxLength: 2048 },
@@ -48,16 +56,23 @@ const loginSchema = createValidator({
 });
 
 const refreshSchema = createValidator({
-  refreshToken: { type: 'string', required: true, trim: true, minLength: 1, maxLength: 4096 },
+  refreshToken: { type: 'string', trim: true, minLength: 1, maxLength: 4096 },
 });
 
 const forgotPasswordSchema = createValidator({
   email: { type: 'email', required: true, trim: true, lowercase: true, maxLength: 254 },
+  turnstileToken: { type: 'string', trim: true, maxLength: 2048 },
 });
 
 const resetPasswordSchema = createValidator({
   token: { type: 'string', required: true, trim: true, minLength: 1, maxLength: 512 },
-  newPassword: { type: 'string', required: true, minLength: 6, maxLength: 128 },
+  newPassword: {
+    type: 'string',
+    required: true,
+    maxLength: 128,
+    custom: (value) => validatePassword(value),
+  },
+  turnstileToken: { type: 'string', trim: true, maxLength: 2048 },
 });
 
 const verifyEmailSchema = createValidator({

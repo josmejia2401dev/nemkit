@@ -1,6 +1,6 @@
 'use strict';
 
-const { BaseService, HttpError, RECORD_STATUS, UniqueNumberUtil, hashPassword } = require('../internal');
+const { BaseService, HttpError, RECORD_STATUS, UniqueNumberUtil, hashPassword, validatePassword } = require('../internal');
 const { EmployeesRepository } = require('./employees.repository');
 const { tokensService } = require('../tokens/tokens.service');
 const { usersService } = require('../users/users.service');
@@ -138,9 +138,11 @@ class EmployeesService extends BaseService {
     employeeData.email = email;
 
     if (!email) throw HttpError.badRequest('email is required to create the employee login');
-    if (typeof password !== 'string' || password.length < 6) {
-      throw HttpError.badRequest('password must be at least 6 characters');
-    }
+    const passwordError = validatePassword(password, {
+      email,
+      fullName: employeeData.name,
+    });
+    if (passwordError) throw HttpError.badRequest(passwordError);
     if (!EMPLOYEE_ROLE_TO_USER_ROLES[employeeData.role]) {
       throw HttpError.badRequest('Invalid employee role');
     }
@@ -209,7 +211,12 @@ class EmployeesService extends BaseService {
 
   async resetPassword(id, userId, newPassword, actorId = userId) {
     const employeeId = positiveInteger(id, 'employeeId');
-    await this.getOwned(employeeId, userId);
+    const employee = await this.getOwned(employeeId, userId);
+    const passwordError = validatePassword(newPassword, {
+      email: employee.email,
+      fullName: employee.name,
+    });
+    if (passwordError) throw HttpError.badRequest(passwordError);
 
     const passwordHash = await hashPassword(newPassword);
     await this.updateById(employeeId, {

@@ -1,7 +1,13 @@
 'use strict';
 
-const { success } = require('../internal');
+const { success, HttpError } = require('../internal');
 const { resolveClientIp } = require('../security/request-context');
+const {
+  setSessionCookies,
+  readCookie,
+  getSessionCookieConfig,
+  assertCsrf,
+} = require('../auth-session/session-cookies');
 const { authEmployeeService } = require('./auth-employees.service');
 const {
   loginSchema,
@@ -19,6 +25,22 @@ function check(schema, req, res) {
   return result.sanitized;
 }
 
+function requestPath(req) {
+  return String(req.originalUrl ?? req.path ?? '').split('?')[0] || undefined;
+}
+
+function toBodyWithSession(res, result) {
+  if (!result || typeof result !== 'object') return result;
+  const { refreshToken, ...body } = result;
+  if (refreshToken) {
+    const { csrfToken } = setSessionCookies(res, { refreshToken });
+    // El SPA puede estar en otro origen (Netlify → Render) y no leer la cookie
+    // CSRF de la API; se transporta en el body para el double-submit.
+    body.csrfToken = csrfToken;
+  }
+  return body;
+}
+
 class AuthEmployeeController {
   constructor() { this.service = authEmployeeService; }
 
@@ -31,7 +53,7 @@ class AuthEmployeeController {
         ...this.#device(req),
         turnstileToken,
       });
-      return success(res, result, 'Login successful');
+      return success(res, toBodyWithSession(res, result), 'Login successful');
     } catch (err) { next(err); }
   }
 
@@ -39,8 +61,22 @@ class AuthEmployeeController {
     try {
       const payload = check(refreshSchema, req, res);
       if (!payload) return;
-      const result = await this.service.refresh(payload.refreshToken, this.#device(req));
-      return success(res, result, 'Token refreshed');
+      const bodyToken = payload.refreshToken || null;
+      const cookieToken = bodyToken
+        ? null
+        : readCookie(req, getSessionCookieConfig().refreshCookieName);
+      const usedCookie = !bodyToken && Boolean(cookieToken);
+      const refreshToken = bodyToken || cookieToken;
+      if (!refreshToken) throw HttpError.unauthorized('Refresh token is required');
+      if (usedCookie) assertCsrf(req, { usedCookie: true });
+
+      const result = await this.service.refresh(refreshToken, this.#device(req));
+      const { refreshToken: _omitted, ...body } = result ?? {};
+      if (result?.refreshToken) {
+        const { csrfToken } = setSessionCookies(res, { refreshToken: result.refreshToken });
+        body.csrfToken = csrfToken;
+      }
+      return success(res, body, 'Token refreshed');
     } catch (err) { next(err); }
   }
 
@@ -48,7 +84,11 @@ class AuthEmployeeController {
     try {
       const payload = check(forgotPasswordSchema, req, res);
       if (!payload) return;
-      const result = await this.service.forgotPassword(payload.email);
+      const result = await this.service.forgotPassword(payload.email, {
+        ...this.#device(req),
+        turnstileToken: payload.turnstileToken,
+        requestPath: requestPath(req),
+      });
       return success(res, result, 'Request processed');
     } catch (err) { next(err); }
   }
@@ -57,8 +97,12 @@ class AuthEmployeeController {
     try {
       const payload = check(resetPasswordSchema, req, res);
       if (!payload) return;
-      const { token, newPassword } = payload;
-      const result = await this.service.resetPassword(token, newPassword);
+      const { token, newPassword, turnstileToken } = payload;
+      const result = await this.service.resetPassword(token, newPassword, {
+        ...this.#device(req),
+        turnstileToken,
+        requestPath: requestPath(req),
+      });
       return success(res, result, 'Password reset successful');
     } catch (err) { next(err); }
   }

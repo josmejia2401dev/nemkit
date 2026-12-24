@@ -1,6 +1,6 @@
 'use strict';
 
-const { createValidator } = require('../internal');
+const { createValidator, validatePassword } = require('../internal');
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -59,7 +59,13 @@ const profileSchema = createValidator({
 
 const passwordSchema = createValidator({
   currentPassword: { type: 'string', required: true, minLength: 1, maxLength: 128 },
-  newPassword: { type: 'string', required: true, minLength: 6, maxLength: 128 },
+  newPassword: {
+    type: 'string',
+    required: true,
+    maxLength: 128,
+    custom: (value) => validatePassword(value),
+  },
+  turnstileToken: { type: 'string', trim: true, maxLength: 2048 },
 });
 
 module.exports = { profileSchema, passwordSchema };

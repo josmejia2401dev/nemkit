@@ -1,6 +1,6 @@
 'use strict';
 
-const { createValidator, HttpError } = require('../internal');
+const { createValidator, HttpError, validatePassword } = require('../internal');
 const { EMPLOYEE_ROLES, EMPLOYEE_STATUSES, DOCUMENT_TYPES } = require('../foundation.constants');
 const EMPLOYEE_LIST_STATUSES = [...EMPLOYEE_STATUSES, 'all'];
 
@@ -23,12 +23,27 @@ const createSchema = createValidator({
   name: { ...fields.name, required: true },
   role: { ...fields.role, required: true },
   email: { ...fields.email, required: true },
-  password: { type: 'string', required: true, minLength: 6, maxLength: 128 },
+  password: {
+    type: 'string',
+    required: true,
+    minLength: 10,
+    maxLength: 128,
+    custom: (value, _field, data) => validatePassword(value, {
+      email: data?.email,
+      fullName: data?.name,
+    }),
+  },
 });
 
 const updateSchema = createValidator(fields);
 const adminPasswordSchema = createValidator({
-  newPassword: { type: 'string', required: true, minLength: 6, maxLength: 128 },
+  newPassword: {
+    type: 'string',
+    required: true,
+    minLength: 10,
+    maxLength: 128,
+    custom: (value) => validatePassword(value),
+  },
 });
 const listQuerySchema = createValidator({
   page: { type: 'number', toNumber: true, min: 1, max: 100000, custom: validateInteger },

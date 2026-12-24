@@ -80,6 +80,7 @@ function createFoundation(options = {}) {
     blockedIps: require('./security/blocked-ips/blocked-ip.service').blockedIpService,
     registrationAudit: require('./security/registration-audit/registration-audit.service').registrationAuditService,
     registrationSecurity: require('./security/registration-security.service').registrationSecurity,
+    passwordResetSecurity: require('./security/password-reset-security').passwordResetSecurity,
     securityCountries: require('./security/security-country/security-country.service').securityCountryService,
     securityExceptions: require('./security/security-exceptions/security-exception.service').securityExceptionService,
     legal: require('./legal/legal.service').legalService,

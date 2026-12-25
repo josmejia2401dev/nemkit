@@ -17,8 +17,8 @@ const {
  * No guarda tokens de Turnstile ni contraseñas.
  */
 const RegistrationAuditSchema = applyPlatformSchema({
-  // `registration` o `login`. Documentos históricos sin este campo se derivan
-  // por `requestPath` al leer/filtrar.
+  // `registration`, `login` o `password_reset`. Documentos históricos sin este
+  // campo se derivan por `requestPath` al leer/filtrar.
   eventType: { type: String, enum: AUDIT_EVENT_TYPES, default: AUDIT_EVENT.REGISTRATION, index: true },
   email: { type: String, trim: true, lowercase: true, default: '', maxlength: 254, index: true },
   emailDomain: { type: String, trim: true, lowercase: true, default: '', maxlength: 253, index: true },

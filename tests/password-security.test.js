@@ -5,7 +5,10 @@ const assert = require('node:assert/strict');
 
 const { configureFoundation } = require('../src/modules/foundation/context');
 const { validatePassword } = require('../src/modules/foundation/security/password-policy');
-const { createRateLimiter } = require('../src/modules/foundation/security/password-reset-security');
+const {
+  PasswordResetSecurityService,
+  createRateLimiter,
+} = require('../src/modules/foundation/security/password-reset-security');
 
 const silentLogger = { info() {}, warn() {}, error() {}, debug() {} };
 
@@ -39,6 +42,55 @@ test('createRateLimiter aplica ventana deslizante y se limpia con el tiempo', ()
 
   now += 1_001;
   assert.equal(limiter.consume('a').allowed, true);
+});
+
+test('forgot/reset delegan en el motor común de autenticación y aplican rate limit', async () => {
+  const calls = [];
+  const failures = [];
+  const fakeSecurity = {
+    async assertAllowed(input) {
+      calls.push(input);
+      return {
+        eventType: input.eventType,
+        email: input.email,
+        emailDomain: input.email ? input.email.split('@')[1] ?? '' : '',
+        ip: input.ip,
+        requestPath: input.requestPath,
+      };
+    },
+    async recordFailedPasswordReset(_attempt, error) {
+      failures.push(error?.code ?? null);
+    },
+  };
+  const service = new PasswordResetSecurityService({
+    security: fakeSecurity,
+    emailLimiter: createRateLimiter({ windowMs: 60_000, max: 1 }),
+    ipLimiter: createRateLimiter({ windowMs: 60_000, max: 10 }),
+  });
+
+  const first = await service.assertAllowed({
+    email: 'admin@example.com',
+    ip: '181.79.153.82',
+    turnstileToken: 'token',
+    requestPath: '/foundation/auth/users/forgot-password',
+    eventType: 'password_reset',
+  });
+  assert.equal(first.allowed, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].eventType, 'password_reset');
+  assert.equal(calls[0].requestPath, '/foundation/auth/users/forgot-password');
+  assert.equal(calls[0].turnstileToken, 'token');
+
+  await assert.rejects(
+    () => service.assertAllowed({
+      email: 'admin@example.com',
+      ip: '181.79.153.82',
+      turnstileToken: 'token',
+      requestPath: '/foundation/auth/users/forgot-password',
+    }),
+    (error) => error?.code === 'TOO_MANY_REQUESTS' && error?.statusCode === 429,
+  );
+  assert.deepEqual(failures, ['TOO_MANY_REQUESTS']);
 });
 
 test('cookies de sesión: HttpOnly en refresh, CSRF legible y flags según entorno', () => {

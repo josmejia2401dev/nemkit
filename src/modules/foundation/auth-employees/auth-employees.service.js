@@ -11,6 +11,7 @@ const { sendPasswordResetEmail } = require('../auth-reset/password-reset.email')
 const { blockedIpService } = require('../security/blocked-ips/blocked-ip.service');
 const { registrationSecurity } = require('../security/registration-security.service');
 const { passwordResetSecurity } = require('../security/password-reset-security');
+const { normalizeEmail, emailDomain } = require('../security/security.utils');
 const { EMPLOYEE_ROLE_TO_USER_ROLES, EMPLOYEE_STATUS } = require('../foundation.constants');
 
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -109,7 +110,7 @@ class AuthEmployeeService {
   }
 
   async forgotPassword(email, deviceInfo = {}) {
-    await passwordResetSecurity.assertAllowed({
+    const attempt = await passwordResetSecurity.assertAllowed({
       email,
       ip: deviceInfo.ip ?? null,
       userAgent: deviceInfo.userAgent ?? null,
@@ -118,52 +119,59 @@ class AuthEmployeeService {
       eventType: 'password_reset',
     });
 
-    const normalizedEmail = String(email ?? '').trim().toLowerCase();
-    const employee = await employeesService.findByEmailWithPassword(normalizedEmail);
-    if (!employee) {
-      getLogger().info('Employee password reset requested', { found: false, emailSent: false });
-      return { message: 'If the email exists, a reset link has been sent' };
-    }
-
-    const resetToken = crypto.randomBytes(32).toString('hex');
-    const expires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
-    await employeesService.updateLoginSecurity(employee.id, {
-      'security.passwordResetToken': sha256(resetToken),
-      'security.passwordResetExpires': expires,
-    });
-
-    let emailSent = false;
     try {
-      emailSent = await sendPasswordResetEmail({
-        email: employee.email,
-        fullName: employee.name,
-        token: resetToken,
-        audience: 'employee',
-        expiresAt: expires,
-      });
-      getLogger().info('Employee password reset requested', {
-        employeeId: employee.id,
-        found: true,
-        emailSent,
-      });
-    } catch (error) {
-      getLogger().warn('Could not send employee password reset email', {
-        employeeId: employee.id,
-        found: true,
-        emailSent: false,
-        code: error?.code ?? 'EMAIL_SEND_FAILED',
-        error: error?.message,
-      });
-    }
+      const normalizedEmail = normalizeEmail(email);
+      const employee = await employeesService.findByEmailWithPassword(normalizedEmail);
+      if (!employee) {
+        await registrationSecurity.recordAllowed(attempt, null);
+        getLogger().info('Employee password reset requested', { found: false, emailSent: false });
+        return { message: 'If the email exists, a reset link has been sent' };
+      }
 
-    const response = { message: 'If the email exists, a reset link has been sent' };
-    if (getEnv().NODE_ENV === 'development') response.resetToken = resetToken;
-    return response;
+      const resetToken = crypto.randomBytes(32).toString('hex');
+      const expires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+      await employeesService.updateLoginSecurity(employee.id, {
+        'security.passwordResetToken': sha256(resetToken),
+        'security.passwordResetExpires': expires,
+      });
+
+      let emailSent = false;
+      try {
+        emailSent = await sendPasswordResetEmail({
+          email: employee.email,
+          fullName: employee.name,
+          token: resetToken,
+          audience: 'employee',
+          expiresAt: expires,
+        });
+        getLogger().info('Employee password reset requested', {
+          employeeId: employee.id,
+          found: true,
+          emailSent,
+        });
+      } catch (error) {
+        getLogger().warn('Could not send employee password reset email', {
+          employeeId: employee.id,
+          found: true,
+          emailSent: false,
+          code: error?.code ?? 'EMAIL_SEND_FAILED',
+          error: error?.message,
+        });
+      }
+
+      const response = { message: 'If the email exists, a reset link has been sent' };
+      if (getEnv().NODE_ENV === 'development') response.resetToken = resetToken;
+      await registrationSecurity.recordAllowed(attempt, employee.id);
+      return response;
+    } catch (error) {
+      await registrationSecurity.recordFailedPasswordReset(attempt, error);
+      throw error;
+    }
   }
 
   async resetPassword(token, newPassword, deviceInfo = {}) {
     if (!token || !newPassword) throw HttpError.badRequest('Token and new password are required');
-    await passwordResetSecurity.assertAllowed({
+    const attempt = await passwordResetSecurity.assertAllowed({
       email: null,
       ip: deviceInfo.ip ?? null,
       userAgent: deviceInfo.userAgent ?? null,
@@ -171,30 +179,39 @@ class AuthEmployeeService {
       requestPath: deviceInfo.requestPath ?? '/foundation/auth/employees/reset-password',
       eventType: 'password_reset',
     });
-    const passwordError = validatePassword(newPassword);
-    if (passwordError) throw HttpError.badRequest(passwordError);
+    try {
+      const passwordError = validatePassword(newPassword);
+      if (passwordError) throw HttpError.badRequest(passwordError);
 
-    const employee = await employeesService.findByResetToken(sha256(token));
-    if (!employee) throw HttpError.badRequest('Invalid or expired reset token');
+      const employee = await employeesService.findByResetToken(sha256(token));
+      if (!employee) throw HttpError.badRequest('Invalid or expired reset token');
 
-    const personalPasswordError = validatePassword(newPassword, {
-      email: employee.email,
-      fullName: employee.name,
-    });
-    if (personalPasswordError) throw HttpError.badRequest(personalPasswordError);
+      attempt.email = normalizeEmail(employee.email);
+      attempt.emailDomain = emailDomain(attempt.email);
 
-    const expires = employee.security?.passwordResetExpires;
-    if (!expires || new Date(expires) < new Date()) throw HttpError.badRequest('Invalid or expired reset token');
+      const personalPasswordError = validatePassword(newPassword, {
+        email: employee.email,
+        fullName: employee.name,
+      });
+      if (personalPasswordError) throw HttpError.badRequest(personalPasswordError);
 
-    await employeesService.changePassword(employee.id, newPassword);
-    await employeesService.updateLoginSecurity(employee.id, {
-      'security.passwordResetToken': null,
-      'security.passwordResetExpires': null,
-      'security.loginAttempts': 0,
-      'security.lockedUntil': null,
-    });
-    await tokensService.revokeAllSessions(employee.id);
-    return { message: 'Password reset successful' };
+      const expires = employee.security?.passwordResetExpires;
+      if (!expires || new Date(expires) < new Date()) throw HttpError.badRequest('Invalid or expired reset token');
+
+      await employeesService.changePassword(employee.id, newPassword);
+      await employeesService.updateLoginSecurity(employee.id, {
+        'security.passwordResetToken': null,
+        'security.passwordResetExpires': null,
+        'security.loginAttempts': 0,
+        'security.lockedUntil': null,
+      });
+      await tokensService.revokeAllSessions(employee.id);
+      await registrationSecurity.recordAllowed(attempt, employee.id);
+      return { message: 'Password reset successful' };
+    } catch (error) {
+      await registrationSecurity.recordFailedPasswordReset(attempt, error);
+      throw error;
+    }
   }
 
   async #createTokens(employee, deviceInfo) {

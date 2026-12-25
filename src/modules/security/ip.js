@@ -69,6 +69,51 @@ function isTrustedProxy(address) {
 /** Cabeceras que el borde (Cloudflare en Render) escribe con la IP del cliente. */
 const EDGE_IP_HEADERS = ['cf-connecting-ip', 'true-client-ip'];
 
+/**
+ * Rangos publicados por Cloudflare (https://www.cloudflare.com/ips/).
+ * Se descartan como saltos de `X-Forwarded-For` cuando la cabecera del borde
+ * no viene: de lo contrario el último salto público sería el borde y no el
+ * cliente (geocerca vería el país del PoP de Cloudflare).
+ */
+const CLOUDFLARE = new net.BlockList();
+for (const [address, prefix] of [
+  ['173.245.48.0', 20],
+  ['103.21.244.0', 22],
+  ['103.22.200.0', 22],
+  ['103.31.4.0', 22],
+  ['141.101.64.0', 18],
+  ['108.162.192.0', 18],
+  ['190.93.240.0', 20],
+  ['188.114.96.0', 20],
+  ['197.234.240.0', 22],
+  ['198.41.128.0', 17],
+  ['162.158.0.0', 15],
+  ['104.16.0.0', 13],
+  ['104.24.0.0', 14],
+  ['172.64.0.0', 13],
+  ['131.0.72.0', 22],
+]) {
+  CLOUDFLARE.addSubnet(address, prefix, 'ipv4');
+}
+for (const [address, prefix] of [
+  ['2400:cb00::', 32],
+  ['2606:4700::', 32],
+  ['2803:f800::', 32],
+  ['2405:b500::', 32],
+  ['2405:8100::', 32],
+  ['2a06:98c0::', 29],
+  ['2c0f:f248::', 32],
+]) {
+  CLOUDFLARE.addSubnet(address, prefix, 'ipv6');
+}
+
+/** ¿La IP pertenece a la red del borde de Cloudflare? */
+function isCloudflareIp(value) {
+  const ip = normalizeIpValue(value);
+  if (!ip) return false;
+  return CLOUDFLARE.check(ip, net.isIP(ip) === 4 ? 'ipv4' : 'ipv6');
+}
+
 /** Divide una cabecera de cadena de proxies en saltos, sin entradas vacías. */
 function forwardedChain(header) {
   if (typeof header !== 'string') return [];
@@ -109,7 +154,7 @@ function resolveClientIp(req) {
 
   for (const value of forwardedChain(headers['x-forwarded-for']).reverse()) {
     const ip = normalizeIpValue(value);
-    if (isPublicIp(ip)) return ip;
+    if (isPublicIp(ip) && !isCloudflareIp(ip)) return ip;
   }
 
   return peer;
@@ -118,6 +163,7 @@ function resolveClientIp(req) {
 module.exports = {
   isPublicIp,
   isTrustedProxy,
+  isCloudflareIp,
   normalizeIpValue,
   forwardedChain,
   resolveClientIp,

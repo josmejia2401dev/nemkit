@@ -162,9 +162,12 @@ function subnetKey(ip) {
 
 /** Deriva el tipo de evento desde la ruta histórica cuando el campo no existía. */
 function auditEventTypeFromPath(requestPath) {
-  return String(requestPath ?? '').includes('/login')
-    ? AUDIT_EVENT.LOGIN
-    : AUDIT_EVENT.REGISTRATION;
+  const path = String(requestPath ?? '');
+  if (path.includes('/login')) return AUDIT_EVENT.LOGIN;
+  if (path.includes('/forgot-password') || path.includes('/reset-password') || path.includes('/change-password')) {
+    return AUDIT_EVENT.PASSWORD_RESET;
+  }
+  return AUDIT_EVENT.REGISTRATION;
 }
 
 /** Normaliza el tipo de evento: explícito válido o derivado de `requestPath`. */

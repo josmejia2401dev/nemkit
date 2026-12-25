@@ -66,6 +66,7 @@ const REGISTRATION_REASON = Object.freeze({
   CAPTCHA_FAILED: 'CAPTCHA_FAILED',
   REGISTRATION_FAILED: 'REGISTRATION_FAILED',
   LOGIN_FAILED: 'LOGIN_FAILED',
+  PASSWORD_RESET_FAILED: 'PASSWORD_RESET_FAILED',
 });
 
 const REGISTRATION_REASONS = Object.freeze(Object.values(REGISTRATION_REASON));
@@ -74,6 +75,7 @@ const REGISTRATION_REASONS = Object.freeze(Object.values(REGISTRATION_REASON));
 const AUDIT_EVENT = Object.freeze({
   REGISTRATION: 'registration',
   LOGIN: 'login',
+  PASSWORD_RESET: 'password_reset',
 });
 
 const AUDIT_EVENT_TYPES = Object.freeze(Object.values(AUDIT_EVENT));

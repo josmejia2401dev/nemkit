@@ -578,10 +578,27 @@ function eventTypeCondition(eventType) {
       ],
     };
   }
+  if (eventType === AUDIT_EVENT.PASSWORD_RESET) {
+    return {
+      $or: [
+        { eventType: AUDIT_EVENT.PASSWORD_RESET },
+        {
+          eventType: { $exists: false },
+          requestPath: { $regex: '/(forgot-password|reset-password|change-password)' },
+        },
+      ],
+    };
+  }
   return {
     $or: [
       { eventType: AUDIT_EVENT.REGISTRATION },
-      { eventType: { $exists: false }, $nor: [{ requestPath: { $regex: '/login' } }] },
+      {
+        eventType: { $exists: false },
+        $nor: [
+          { requestPath: { $regex: '/login' } },
+          { requestPath: { $regex: '/(forgot-password|reset-password|change-password)' } },
+        ],
+      },
     ],
   };
 }

@@ -17,6 +17,7 @@ const {
 const { sendPasswordResetEmail } = require('../auth-reset/password-reset.email');
 const { registrationSecurity } = require('../security/registration-security.service');
 const { passwordResetSecurity } = require('../security/password-reset-security');
+const { normalizeEmail, emailDomain } = require('../security/security.utils');
 const { blockedEmailService } = require('../security/blocked-emails/blocked-email.service');
 const { blockedIpService } = require('../security/blocked-ips/blocked-ip.service');
 const { legalService } = require('../legal/legal.service');
@@ -208,7 +209,7 @@ class AuthService {
    * En un entorno real, el token se enviaría por email; aquí se retorna para MVP/dev.
    */
   async forgotPassword(email, deviceInfo = {}) {
-    await passwordResetSecurity.assertAllowed({
+    const attempt = await passwordResetSecurity.assertAllowed({
       email,
       ip: deviceInfo.ip ?? null,
       userAgent: deviceInfo.userAgent ?? null,
@@ -217,51 +218,58 @@ class AuthService {
       eventType: 'password_reset',
     });
 
-    const normalizedEmail = String(email ?? '').trim().toLowerCase();
-    const user = await usersService.findByEmail(normalizedEmail);
-    // Respuesta neutra siempre — no filtrar existencia de cuentas.
-    if (!user) {
-      getLogger().info('Password reset requested', { found: false, emailSent: false });
-      return { message: 'If the email exists, a reset link has been sent' };
-    }
-
-    const resetToken = crypto.randomBytes(32).toString('hex');
-    const expires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
-    await usersService.updateLoginSecurity(user.id, {
-      'security.passwordResetToken': sha256(resetToken),
-      'security.passwordResetExpires': expires,
-    });
-
-    // El correo no debe romper el contrato neutro: si falla, se registra y la
-    // respuesta sigue siendo la misma para no revelar la cuenta.
-    let emailSent = false;
     try {
-      emailSent = await sendPasswordResetEmail({
-        email: user.email,
-        fullName: user.fullName,
-        token: resetToken,
-        audience: 'web',
-        expiresAt: expires,
-      });
-      getLogger().info('Password reset requested', {
-        userId: user.id,
-        found: true,
-        emailSent,
-      });
-    } catch (error) {
-      getLogger().warn('Could not send password reset email', {
-        userId: user.id,
-        found: true,
-        emailSent: false,
-        code: error?.code ?? 'EMAIL_SEND_FAILED',
-        error: error?.message,
-      });
-    }
+      const normalizedEmail = normalizeEmail(email);
+      const user = await usersService.findByEmail(normalizedEmail);
+      // Respuesta neutra siempre — no filtrar existencia de cuentas.
+      if (!user) {
+        await registrationSecurity.recordAllowed(attempt, null);
+        getLogger().info('Password reset requested', { found: false, emailSent: false });
+        return { message: 'If the email exists, a reset link has been sent' };
+      }
 
-    // Solo en desarrollo se retorna el token en claro para pruebas locales.
-    const response = { message: 'If the email exists, a reset link has been sent' };
-    if (getEnv().NODE_ENV === 'development') response.resetToken = resetToken;
-    return response;
+      const resetToken = crypto.randomBytes(32).toString('hex');
+      const expires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+      await usersService.updateLoginSecurity(user.id, {
+        'security.passwordResetToken': sha256(resetToken),
+        'security.passwordResetExpires': expires,
+      });
+
+      // El correo no debe romper el contrato neutro: si falla, se registra y la
+      // respuesta sigue siendo la misma para no revelar la cuenta.
+      let emailSent = false;
+      try {
+        emailSent = await sendPasswordResetEmail({
+          email: user.email,
+          fullName: user.fullName,
+          token: resetToken,
+          audience: 'web',
+          expiresAt: expires,
+        });
+        getLogger().info('Password reset requested', {
+          userId: user.id,
+          found: true,
+          emailSent,
+        });
+      } catch (error) {
+        getLogger().warn('Could not send password reset email', {
+          userId: user.id,
+          found: true,
+          emailSent: false,
+          code: error?.code ?? 'EMAIL_SEND_FAILED',
+          error: error?.message,
+        });
+      }
+
+      // Solo en desarrollo se retorna el token en claro para pruebas locales.
+      const response = { message: 'If the email exists, a reset link has been sent' };
+      if (getEnv().NODE_ENV === 'development') response.resetToken = resetToken;
+      await registrationSecurity.recordAllowed(attempt, user.id);
+      return response;
+    } catch (error) {
+      await registrationSecurity.recordFailedPasswordReset(attempt, error);
+      throw error;
+    }
   }
 
   /**
@@ -269,7 +277,7 @@ class AuthService {
    */
   async resetPassword(token, newPassword, deviceInfo = {}) {
     if (!token || !newPassword) throw HttpError.badRequest('Token and new password are required');
-    await passwordResetSecurity.assertAllowed({
+    const attempt = await passwordResetSecurity.assertAllowed({
       email: null,
       ip: deviceInfo.ip ?? null,
       userAgent: deviceInfo.userAgent ?? null,
@@ -277,33 +285,42 @@ class AuthService {
       requestPath: deviceInfo.requestPath ?? '/foundation/auth/users/reset-password',
       eventType: 'password_reset',
     });
-    const passwordError = validatePassword(newPassword);
-    if (passwordError) throw HttpError.badRequest(passwordError);
+    try {
+      const passwordError = validatePassword(newPassword);
+      if (passwordError) throw HttpError.badRequest(passwordError);
 
-    const user = await usersService.findByResetToken(sha256(token));
-    if (!user) throw HttpError.badRequest('Invalid or expired reset token');
+      const user = await usersService.findByResetToken(sha256(token));
+      if (!user) throw HttpError.badRequest('Invalid or expired reset token');
 
-    const personalPasswordError = validatePassword(newPassword, {
-      email: user.email,
-      fullName: user.fullName,
-    });
-    if (personalPasswordError) throw HttpError.badRequest(personalPasswordError);
+      attempt.email = normalizeEmail(user.email);
+      attempt.emailDomain = emailDomain(attempt.email);
 
-    const expires = user.security?.passwordResetExpires;
-    if (!expires || new Date(expires) < new Date()) throw HttpError.badRequest('Invalid or expired reset token');
+      const personalPasswordError = validatePassword(newPassword, {
+        email: user.email,
+        fullName: user.fullName,
+      });
+      if (personalPasswordError) throw HttpError.badRequest(personalPasswordError);
 
-    await usersService.changePassword(user.id, newPassword);
-    await usersService.updateLoginSecurity(user.id, {
-      'security.passwordResetToken': null,
-      'security.passwordResetExpires': null,
-      'security.loginAttempts': 0,
-      'security.lockedUntil': null,
-    });
+      const expires = user.security?.passwordResetExpires;
+      if (!expires || new Date(expires) < new Date()) throw HttpError.badRequest('Invalid or expired reset token');
 
-    // Revocar todas las sesiones activas por seguridad
-    await tokensService.revokeAllSessions(user.id);
+      await usersService.changePassword(user.id, newPassword);
+      await usersService.updateLoginSecurity(user.id, {
+        'security.passwordResetToken': null,
+        'security.passwordResetExpires': null,
+        'security.loginAttempts': 0,
+        'security.lockedUntil': null,
+      });
 
-    return { message: 'Password reset successful' };
+      // Revocar todas las sesiones activas por seguridad
+      await tokensService.revokeAllSessions(user.id);
+      await registrationSecurity.recordAllowed(attempt, user.id);
+
+      return { message: 'Password reset successful' };
+    } catch (error) {
+      await registrationSecurity.recordFailedPasswordReset(attempt, error);
+      throw error;
+    }
   }
 
   /**

@@ -9,12 +9,17 @@ const {
 const { attemptPurgeSchema } = require('../src/modules/foundation/security/security.validator');
 const { RegistrationAuditService } = require('../src/modules/foundation/security/registration-audit/registration-audit.service');
 
-test('los intentos se clasifican como registro o login derivando rutas históricas', () => {
+test('los intentos se clasifican como registro, login o recuperación derivando rutas históricas', () => {
   assert.equal(auditEventTypeFromPath('/foundation/auth/users/register'), 'registration');
   assert.equal(auditEventTypeFromPath('/foundation/auth/users/login'), 'login');
   assert.equal(auditEventTypeFromPath('/foundation/auth/employees/login'), 'login');
+  assert.equal(auditEventTypeFromPath('/foundation/auth/users/forgot-password'), 'password_reset');
+  assert.equal(auditEventTypeFromPath('/foundation/auth/users/reset-password'), 'password_reset');
+  assert.equal(auditEventTypeFromPath('/foundation/auth/employees/forgot-password'), 'password_reset');
+  assert.equal(auditEventTypeFromPath('/foundation/auth/employees/reset-password'), 'password_reset');
   assert.equal(auditEventTypeFromPath(null), 'registration');
   assert.equal(resolveAuditEventType('login', '/foundation/auth/users/register'), 'login');
+  assert.equal(resolveAuditEventType('password_reset', '/foundation/auth/users/forgot-password'), 'password_reset');
   assert.equal(resolveAuditEventType('bogus', '/foundation/auth/users/login'), 'login');
   assert.equal(resolveAuditEventType(undefined, '/foundation/auth/users/register'), 'registration');
 });

@@ -90,3 +90,12 @@ test('descarta cabeceras de borde con valores privados o invalidos', () => {
   }, '10.0.0.8');
   assert.equal(resolveClientIp(req), '181.49.1.1');
 });
+
+test('descarta saltos de Cloudflare en X-Forwarded-For si falta CF-Connecting-IP', () => {
+  const req = request({ 'x-forwarded-for': '181.79.153.82, 172.70.1.10' }, '10.0.0.8');
+  assert.equal(resolveClientIp(req), '181.79.153.82');
+  assert.equal(
+    resolveClientIp(request({ 'x-forwarded-for': '104.23.211.73, 162.158.1.1' }, '10.0.0.8')),
+    '10.0.0.8',
+  );
+});

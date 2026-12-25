@@ -34,13 +34,14 @@ function reject(statusCode, message, code, extra = {}) {
 
 let geoip = null;
 let geoipLoaded = false;
+let dbip = null;
+let dbipLoaded = false;
 
 /**
- * Fallback local de geolocalización. `geoip-lite` es una dependencia opcional:
- * si el proyecto no la instala, la geocerca solo puede resolverse por el
- * resolvedor inyectado en `createFoundation`.
+ * Fallback legado de geolocalización con `geoip-lite` (dependencia opcional).
+ * Solo se usa si el snapshot local de DB-IP no está disponible.
  */
-function countryFromGeoip(ip) {
+function countryFromLegacyGeoip(ip) {
   if (!ip) return { country: null, source: null };
   if (!geoipLoaded) {
     geoipLoaded = true;
@@ -53,6 +54,24 @@ function countryFromGeoip(ip) {
   } catch {
     return { country: null, source: null };
   }
+}
+
+/**
+ * Resolución local de país. Prioriza el snapshot DB-IP Lite (MMDB) incluido;
+ * `geoip-lite` queda como respaldo únicamente si el snapshot no está
+ * disponible. Si el resolvedor inyectado existe, se usa antes que todo.
+ */
+function countryFromGeoip(ip) {
+  if (!ip) return { country: null, source: null };
+  if (!dbipLoaded) {
+    dbipLoaded = true;
+    try { dbip = require('../../security/geoip'); } catch { dbip = null; }
+  }
+  if (typeof dbip?.isAvailable === 'function' && dbip.isAvailable()) {
+    const resolved = dbip.resolveCountry(ip);
+    return { country: resolved?.country ?? null, source: resolved?.source ?? 'dbip-lite' };
+  }
+  return countryFromLegacyGeoip(ip);
 }
 
 class RegistrationSecurityService {
@@ -132,10 +151,11 @@ class RegistrationSecurityService {
       attempt.captchaSuccess = result.success;
       attempt.captchaError = result.errorCode;
       if (!result.success) {
-        const code = result.errorCode === 'missing-token'
+        const missing = result.errorCode === 'missing-token';
+        const code = missing
           ? REGISTRATION_REASON.CAPTCHA_REQUIRED
           : REGISTRATION_REASON.CAPTCHA_FAILED;
-        throw reject(403, 'Challenge verification failed', code, {
+        throw reject(403, missing ? 'Challenge verification required' : 'Challenge verification failed', code, {
           reasonDetail: result.errorCode,
         });
       }
@@ -178,6 +198,15 @@ class RegistrationSecurityService {
       decision: REGISTRATION_DECISION.REJECTED,
       reasonCode: REGISTRATION_REASON.LOGIN_FAILED,
       reasonDetail: truncate(error?.message ?? 'Login failed', 500),
+    });
+  }
+
+  /** Audita una falla posterior a la evaluación de recuperación de contraseña. */
+  recordFailedPasswordReset(attempt, error) {
+    return this.#audit(attempt, {
+      decision: REGISTRATION_DECISION.REJECTED,
+      reasonCode: REGISTRATION_REASON.PASSWORD_RESET_FAILED,
+      reasonDetail: truncate(error?.message ?? 'Password reset failed', 500),
     });
   }
 
@@ -225,9 +254,9 @@ class RegistrationSecurityService {
 
   #reasonCode(error, eventType) {
     if (REGISTRATION_REASONS.includes(error?.code)) return error.code;
-    return eventType === AUDIT_EVENT.LOGIN
-      ? REGISTRATION_REASON.LOGIN_FAILED
-      : REGISTRATION_REASON.REGISTRATION_FAILED;
+    if (eventType === AUDIT_EVENT.LOGIN) return REGISTRATION_REASON.LOGIN_FAILED;
+    if (eventType === AUDIT_EVENT.PASSWORD_RESET) return REGISTRATION_REASON.PASSWORD_RESET_FAILED;
+    return REGISTRATION_REASON.REGISTRATION_FAILED;
   }
 
   /** Señales de automatización que el panel usa para filtrar "solo bots". */
@@ -264,4 +293,5 @@ class RegistrationSecurityService {
 module.exports = {
   RegistrationSecurityService,
   registrationSecurity: new RegistrationSecurityService(),
+  countryFromGeoip,
 };

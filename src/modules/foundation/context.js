@@ -16,6 +16,7 @@ const DEFAULT_ROLES = Object.freeze([
 const DEFAULT_BUSINESS_TYPES = Object.freeze(['retail', 'restaurant']);
 
 const DEFAULT_PUSH_CONFIG = Object.freeze({
+  mode: 'local',
   transport: 'webpush',
   vapidPublicKey: '',
   vapidPrivateKey: '',
@@ -41,6 +42,7 @@ function clampInt(value, fallback, min, max) {
 function normalizePushConfig(push = {}, env = {}) {
   const source = push && typeof push === 'object' ? push : {};
   const pick = (key, envKey) => source[key] ?? env[envKey];
+  const mode = String(pick('mode', 'PUSH_MODE') ?? 'local').trim().toLowerCase();
   const urgency = String(pick('urgency', 'PUSH_URGENCY') ?? 'normal').trim().toLowerCase();
   const transport = String(pick('transport', 'PUSH_TRANSPORT') ?? 'webpush').trim().toLowerCase();
   const vapidPublicKey = String(pick('vapidPublicKey', 'VAPID_PUBLIC_KEY') ?? '').trim();
@@ -48,6 +50,7 @@ function normalizePushConfig(push = {}, env = {}) {
   const vapidSubject = String(pick('vapidSubject', 'VAPID_SUBJECT') ?? '').trim();
 
   return Object.freeze({
+    mode: mode === 'external' ? 'external' : 'local',
     transport: transport === 'mock' ? 'mock' : 'webpush',
     vapidPublicKey,
     vapidPrivateKey,

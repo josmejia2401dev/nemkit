@@ -1,6 +1,7 @@
 'use strict';
 
 const { express, RequestContext } = require('../internal');
+const { getPushConfig } = require('../context');
 const { authenticate } = require('../middlewares/auth.middleware');
 const authRoutes = require('./auth.routes');
 const legalRoute = require('../legal/legal.route');
@@ -14,7 +15,6 @@ const contactsRoute = require('../contacts/contacts.route');
 const cashWithdrawalsRoute = require('../cash-withdrawals/cash-withdrawals.route');
 const limitsRoutes = require('../limits/limits.route');
 const paymentsRoute = require('../payments/payments.route');
-const pushRoutes = require('../push/push.routes');
 
 const router = express.Router();
 
@@ -39,6 +39,9 @@ router.use('/suppliers', suppliersRoute);
 router.use('/contacts', contactsRoute);
 router.use('/cash-withdrawals', cashWithdrawalsRoute);
 router.use('/payments', paymentsRoute.tenantRouter);
-router.use('/push', pushRoutes.tenantRouter);
+// En modo `external` el motor Web Push vive en otro servicio (Notify).
+if (getPushConfig().mode === 'local') {
+  router.use('/push', require('../push/push.routes').tenantRouter);
+}
 
 module.exports = router;

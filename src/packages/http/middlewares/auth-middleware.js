@@ -1,6 +1,6 @@
 'use strict';
 
-const { RequestContext } = require('../observability/request-context');
+const { RequestContext } = require('../../core/observability/request-context');
 
 /**
  * @module security/auth-middleware

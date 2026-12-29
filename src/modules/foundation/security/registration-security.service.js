@@ -65,7 +65,7 @@ function countryFromGeoip(ip) {
   if (!ip) return { country: null, source: null };
   if (!dbipLoaded) {
     dbipLoaded = true;
-    try { dbip = require('../../security/geoip'); } catch { dbip = null; }
+    try { dbip = require('../../../packages/adapters/geoip'); } catch { dbip = null; }
   }
   if (typeof dbip?.isAvailable === 'function' && dbip.isAvailable()) {
     const resolved = dbip.resolveCountry(ip);

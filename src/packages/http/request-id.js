@@ -1,6 +1,6 @@
 'use strict';
 
-const { UniqueNumberUtil } = require('../helpers/unique-number.util');
+const { UniqueNumberUtil } = require('../core/helpers/unique-number.util');
 
 const HEADER = 'X-Request-ID';
 const HEADER_KEY = 'x-request-id';

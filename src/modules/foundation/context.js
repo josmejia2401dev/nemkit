@@ -144,7 +144,7 @@ function isEmailVerificationEnabled() { return getContext().emailVerification ==
  */
 function getJwtManager() {
   if (!jwtManager) {
-    const { JwtManager } = require('../security');
+    const { JwtManager } = require('../../packages/core/security');
     const env = getEnv();
     jwtManager = new JwtManager({
       accessSecret: env.JWT_SECRET,

@@ -17,7 +17,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { Reader } = require('mmdb-lib');
 
-const DEFAULT_OUT = path.join(__dirname, '..', 'src', 'modules', 'security', 'geoip', 'dbip-country-lite.mmdb');
+const DEFAULT_OUT = path.join(__dirname, '..', 'src', 'packages', 'adapters', 'geoip', 'dbip-country-lite.mmdb');
 
 function option(name) {
   const arg = process.argv.find((value) => value.startsWith(`--${name}=`));

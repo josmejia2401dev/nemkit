@@ -8,8 +8,6 @@ const {
   withDbRetry,
   sleep,
 } = require('./db-retry');
-const { createRequestTimeoutMiddleware } = require('./request-timeout');
-const { createDbResilienceMiddleware } = require('./middleware');
 
 module.exports = {
   ...constants,
@@ -18,6 +16,4 @@ module.exports = {
   resolveRetryBudget,
   withDbRetry,
   sleep,
-  createRequestTimeoutMiddleware,
-  createDbResilienceMiddleware,
 };

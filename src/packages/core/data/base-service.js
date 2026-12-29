@@ -1,6 +1,6 @@
 'use strict';
 
-const { HttpError } = require('../http/errors');
+const { HttpError } = require('../errors');
 
 /**
  * @module data/BaseService

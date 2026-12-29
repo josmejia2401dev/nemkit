@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('path');
-const { loadEnv } = require('../../core/env-loader');
+const { loadEnv } = require('../../../packages/core/env-loader');
 
 /**
  * Fallback env loader for projects that do not have their own config module.

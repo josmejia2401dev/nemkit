@@ -21,22 +21,16 @@ npm install nemkit
 ## Estructura
 
 ```
-nemkit/src/modules/
-├── core/           → createApp, createServer, loadEnv, MongoClient
-├── data/           → BaseRepository, MongoRepository, BaseService, platformSchema
-├── http/           → BaseController, errors, errorMiddleware, response, requestId
-├── security/       → JwtManager, auth, cors, crypto, rateLimiter
-├── observability/  → RequestContext (AsyncLocalStorage)
-├── logs/           → Logger (rotación, niveles, child loggers)
-├── cache/          → MemoryCache (LRU/LFU, TTL, stale-while-revalidate)
-├── storage/        → DiskStorage, MemoryStorage (streaming, Range support)
-├── queue/          → Cola de tareas en memoria (concurrency, retry, DLQ, priority)
-├── seeds/          → Seeder para data por defecto (upsert, bulk, dry run)
-├── system/         → Métricas de máquina, CPU, cgroups (Docker/Render) y sampler
-├── foundation/     → Auth, usuarios, tokens, empleados, feedback, límites y sys
-├── helpers/        → UniqueNumberUtil, pagination, date, queryFilters
-└── validators/     → Validador schema-based (sin express-validator)
+nemkit/src/
+├── packages/                 → Toolkit reutilizable (nunca importa desde modules/)
+│   ├── core/                 → Núcleo puro: env, errors, data base, seguridad, resiliencia, helpers...
+│   ├── adapters/             → Infraestructura: Mongo, cache, logger, storage, queue, seeds, system, geoip
+│   └── http/                 → createApp, createServer, BaseController, errors HTTP, middlewares
+└── modules/
+    └── foundation/           → Auth, usuarios, tokens, empleados, feedback, límites, seguridad y sys
 ```
+
+El único punto de entrada público es `require('nemkit')` (`src/index.js`). Las carpetas internas `src/packages` y `src/modules` no forman parte del contrato y no deben importarse directamente desde las aplicaciones.
 
 ## Marca de empresa y registro
 

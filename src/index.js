@@ -7,33 +7,37 @@
  *
  * Usage:
  *   const { createApp, createServer, loadEnv, MongoRepository, HttpError, ... } = require('nemkit');
- *   // or import specific modules:
- *   const core = require('nemkit/src/modules/core');
- *   const data = require('nemkit/src/modules/data');
+ *
+ * All public consumption goes through this entry point. `src/packages` and
+ * `src/modules` are internal layout and must not be imported by applications.
  */
 
-const core = require('./modules/core');
-const data = require('./modules/data');
-const http = require('./modules/http');
-const security = require('./modules/security');
-const observability = require('./modules/observability');
-const logs = require('./modules/logger');
-const cache = require('./modules/cache');
-const helpers = require('./modules/helpers');
-const validators = require('./modules/validators');
-const storage = require('./modules/storage');
-const queue = require('./modules/queue');
-const seeds = require('./modules/seeds');
-const events = require('./modules/events');
-const system = require('./modules/system');
-const resilience = require('./modules/resilience');
+const packages = require('./packages');
 const foundation = require('./modules/foundation');
-const fiscal = require('./modules/fiscal');
 
 // Expose underlying libs for direct access
 const express = require('express');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
+
+const {
+  core,
+  data,
+  http,
+  security,
+  observability,
+  logs,
+  cache,
+  helpers,
+  validators,
+  storage,
+  queue,
+  seeds,
+  events,
+  system,
+  resilience,
+  fiscal,
+} = packages;
 
 module.exports = {
   // Libs

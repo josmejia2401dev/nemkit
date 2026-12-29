@@ -2,7 +2,7 @@
 
 const { MongoRepository, RECORD_STATUS } = require('../internal');
 const { escapeRegex } = require('../query.utils');
-const { applyMongoTimeout } = require('../../data/mongo-query');
+const { applyMongoTimeout } = require('../../../packages/adapters/mongo/mongo-query');
 const Customer = require('../customers/customers.model');
 const Supplier = require('../suppliers/suppliers.model');
 const { CONTACT_KIND } = require('../foundation.constants');

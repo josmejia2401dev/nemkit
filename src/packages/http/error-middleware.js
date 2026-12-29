@@ -1,7 +1,7 @@
 'use strict';
 
-const { AppError, HttpError, DomainError, ValidationError } = require('./errors');
-const { RequestContext } = require('../observability/request-context');
+const { AppError, HttpError, DomainError, ValidationError } = require('../core/errors');
+const { RequestContext } = require('../core/observability/request-context');
 
 /**
  * @module http/error-middleware

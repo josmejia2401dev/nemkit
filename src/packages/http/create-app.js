@@ -1,10 +1,10 @@
 'use strict';
 
 const express = require('express');
-const { createRateLimiter } = require('../security/rate-limiter');
-const { isTrustedProxy, resolveClientIp } = require('../security/ip');
-const { createRequestTimeoutMiddleware } = require('../resilience/request-timeout');
-const { DEFAULT_REQUEST_TIMEOUT_MS } = require('../resilience/constants');
+const { createRateLimiter } = require('./middlewares/rate-limiter');
+const { isTrustedProxy, resolveClientIp } = require('../core/security/ip');
+const { createRequestTimeoutMiddleware } = require('./middlewares/request-timeout');
+const { DEFAULT_REQUEST_TIMEOUT_MS } = require('../core/resilience/constants');
 
 /**
  * @module core/createApp

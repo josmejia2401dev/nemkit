@@ -1,6 +1,6 @@
 'use strict';
 
-const { startSample, endSample } = require('../system');
+const { startSample, endSample } = require('../../adapters/system');
 
 const DEFAULT_SKIP_PATHS = new Set(['/', '/health', '/ready', '/favicon.ico']);
 

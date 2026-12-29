@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { Reader } = require('mmdb-lib');
-const { normalizeIpValue } = require('./ip');
+const { normalizeIpValue } = require('../../core/security/ip');
 
 /**
  * Resolvedor local de país basado en DB-IP Lite IP to Country (MMDB).
@@ -15,7 +15,7 @@ const { normalizeIpValue } = require('./ip');
  * Licencia de los datos: CC BY 4.0 — atribución "IP Geolocation by DB-IP"
  * (https://db-ip.com). Ver `DBIP-LICENSE` junto al snapshot.
  */
-const DEFAULT_DB_PATH = path.join(__dirname, 'geoip', 'dbip-country-lite.mmdb');
+const DEFAULT_DB_PATH = path.join(__dirname, 'dbip-country-lite.mmdb');
 const ATTRIBUTION = 'IP Geolocation by DB-IP';
 
 let reader = null;

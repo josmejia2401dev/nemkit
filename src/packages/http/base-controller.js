@@ -1,7 +1,7 @@
 'use strict';
 
 const { success, created, paginated } = require('./response');
-const { validate } = require('../validators');
+const { validate } = require('../core/validators');
 
 /**
  * @module http/BaseController

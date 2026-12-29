@@ -3,7 +3,7 @@
 const { MongoRepository, RECORD_STATUS } = require('../internal');
 const User = require('./users.model');
 const { ACCOUNT_TYPE } = require('../foundation.constants');
-const { applyMongoTimeout } = require('../../data/mongo-query');
+const { applyMongoTimeout } = require('../../../packages/adapters/mongo/mongo-query');
 
 class UsersRepository extends MongoRepository {
   constructor() { super(User); }

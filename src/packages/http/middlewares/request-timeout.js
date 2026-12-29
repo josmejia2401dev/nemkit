@@ -1,7 +1,7 @@
 'use strict';
 
-const { DEFAULT_REQUEST_TIMEOUT_MS } = require('./constants');
-const { HttpError } = require('../http/errors');
+const { DEFAULT_REQUEST_TIMEOUT_MS } = require('../../core/resilience/constants');
+const { HttpError } = require('../../core/errors');
 
 /**
  * Middleware de timeout duro del request HTTP (Express): 45 s por defecto.

@@ -3,7 +3,7 @@
 const { MongoRepository, RECORD_STATUS } = require('../internal');
 const Employee = require('./employees.model');
 const { EMPLOYEE_ROLE, EMPLOYEE_STATUS } = require('../foundation.constants');
-const { applyMongoTimeout } = require('../../data/mongo-query');
+const { applyMongoTimeout } = require('../../../packages/adapters/mongo/mongo-query');
 
 class EmployeesRepository extends MongoRepository {
   constructor() {

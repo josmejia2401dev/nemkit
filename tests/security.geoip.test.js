@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const geoip = require('../src/modules/security/geoip');
+const geoip = require('../src/packages/adapters/geoip');
 
 test('el snapshot DB-IP Lite está disponible y resuelve Colombia correctamente', () => {
   assert.equal(geoip.isAvailable(), true);

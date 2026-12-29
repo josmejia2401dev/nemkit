@@ -12,10 +12,10 @@ const {
   resolveRetryBudget,
   withDbRetry,
   DbNotReadyError,
-  createRequestTimeoutMiddleware,
-  createDbResilienceMiddleware,
-} = require('../src/modules/resilience');
-const { RequestContext } = require('../src/modules/observability/request-context');
+} = require('../src/packages/core/resilience');
+const { createRequestTimeoutMiddleware } = require('../src/packages/http/middlewares/request-timeout');
+const { createDbResilienceMiddleware } = require('../src/packages/http/middlewares/db-resilience');
+const { RequestContext } = require('../src/packages/core/observability/request-context');
 
 function mongoError(name, message = 'connection failed', code) {
   const error = new Error(message);

@@ -2,7 +2,7 @@
 
 const net = require('net');
 const { DISPOSABLE_EMAIL_DOMAINS } = require('./disposable-domains');
-const { isPublicIp } = require('../../security/ip');
+const { isPublicIp } = require('../../../packages/core/security/ip');
 const { AUDIT_EVENT, AUDIT_EVENT_TYPES } = require('./security.constants');
 
 const DISPOSABLE_SET = new Set(DISPOSABLE_EMAIL_DOMAINS);

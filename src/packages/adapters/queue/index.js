@@ -3,7 +3,7 @@
 const { EventEmitter } = require('events');
 const fs = require('fs');
 const path = require('path');
-const { UniqueNumberUtil } = require('../helpers/unique-number.util');
+const { UniqueNumberUtil } = require('../../core/helpers/unique-number.util');
 
 const PRIORITY = Object.freeze({ HIGH: 1, NORMAL: 2, LOW: 3 });
 const STATUS = Object.freeze({ WAITING: 'waiting', ACTIVE: 'active', COMPLETED: 'completed', FAILED: 'failed', DEAD: 'dead' });

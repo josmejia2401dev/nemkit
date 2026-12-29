@@ -12,7 +12,7 @@ const {
   CUSTOMER_STATUS,
   CUSTOMER_STATUSES,
 } = require('../foundation.constants');
-const { FINAL_CONSUMER } = require('../../fiscal');
+const { FINAL_CONSUMER } = require('../../../packages/core/fiscal');
 
 class CustomersService extends BaseService {
   constructor() {

@@ -1,6 +1,6 @@
 'use strict';
 
-const { HttpError } = require('../http/errors');
+const { HttpError } = require('../../core/errors');
 
 /**
  * Middleware de resiliencia de conexión a BD.
@@ -11,7 +11,7 @@ const { HttpError } = require('../http/errors');
  * Las rutas de salud deben montarse antes (o excluirse con `skipPaths`).
  *
  * @param {Object} options
- * @param {import('../core/mongo-client').MongoClient} options.mongo
+ * @param {import('../../adapters/mongo/mongo-client').MongoClient} options.mongo
  * @param {Object} [options.logger]
  * @param {number} [options.timeoutMs]
  * @param {number} [options.marginMs]

@@ -1,7 +1,7 @@
 'use strict';
 
 const http = require('http');
-const { DEFAULT_REQUEST_TIMEOUT_MS } = require('../resilience/constants');
+const { DEFAULT_REQUEST_TIMEOUT_MS } = require('../core/resilience/constants');
 
 /**
  * @module core/createServer
@@ -15,7 +15,7 @@ const { DEFAULT_REQUEST_TIMEOUT_MS } = require('../resilience/constants');
 /**
  * @param {Object} params
  * @param {import('express').Application} params.app
- * @param {import('./mongo-client').MongoClient} params.mongo
+ * @param {import('../adapters/mongo/mongo-client').MongoClient} params.mongo
  * @param {Object} [params.logger]
  * @param {number} [params.port=3000]
  * @param {string} [params.host='localhost']

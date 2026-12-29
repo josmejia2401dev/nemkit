@@ -1,8 +1,8 @@
 'use strict';
 
-const { BaseRepository } = require('./base-repository');
+const { BaseRepository } = require('../../core/data/base-repository');
 const { RECORD_STATUS } = require('./platform-schema');
-const { UniqueNumberUtil } = require('../helpers/unique-number.util');
+const { UniqueNumberUtil } = require('../../core/helpers/unique-number.util');
 const { resolveDefaultQueryTimeoutMs } = require('./mongo-query');
 
 /**

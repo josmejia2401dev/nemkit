@@ -1,13 +1,13 @@
 'use strict';
 
 const mongoose = require('mongoose');
-const { withDbRetry, isRetryableDbError, DbNotReadyError, sleep } = require('../resilience/db-retry');
+const { withDbRetry, isRetryableDbError, DbNotReadyError, sleep } = require('../../core/resilience/db-retry');
 const {
   DEFAULT_REQUEST_TIMEOUT_MS,
   DEFAULT_RETRY_MARGIN_MS,
   DEFAULT_RETRY_BASE_DELAY_MS,
   DEFAULT_RETRY_MAX_DELAY_MS,
-} = require('../resilience/constants');
+} = require('../../core/resilience/constants');
 
 /**
  * @module core/MongoClient

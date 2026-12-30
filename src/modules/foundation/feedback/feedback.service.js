@@ -4,6 +4,7 @@ const { BaseService, HttpError, UniqueNumberUtil } = require('../internal');
 const { FeedbackRepository } = require('./feedback.repository');
 const { FEEDBACK_TYPES, FEEDBACK_STATUSES, FEEDBACK_STATUS } = require('./feedback.model');
 const { usersService } = require('../users/users.service');
+const { getLogger } = require('../context');
 
 class FeedbackService extends BaseService {
   constructor() {
@@ -33,8 +34,17 @@ class FeedbackService extends BaseService {
     // empleado a través de su userId) para dar contexto al super admin.
     let companyName = user.companyName ?? '';
     if (!companyName) {
-      const owner = await usersService.findById(user.userId ?? user.id).catch(() => null);
-      companyName = owner?.companyName ?? '';
+      try {
+        const owner = await usersService.findById(user.userId ?? user.id);
+        companyName = owner?.companyName ?? '';
+      } catch (error) {
+        getLogger().warn('Could not resolve feedback company', {
+          userId: user.userId ?? user.id,
+          code: error?.code,
+          error: error?.message ?? String(error),
+        });
+        companyName = '';
+      }
     }
 
     return this.create({

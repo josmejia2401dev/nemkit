@@ -1,8 +1,17 @@
 'use strict';
 
-const { getLogger } = require('../context');
+const { getEnv, getLogger } = require('../context');
 
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+
+/** URL configurada por el proyecto; se relee en cada verificación. */
+function resolveVerifyUrl() {
+  try {
+    return getEnv().TURNSTILE_VERIFY_URL || SITEVERIFY_URL;
+  } catch {
+    return SITEVERIFY_URL;
+  }
+}
 
 /**
  * Verificación server-side de Cloudflare Turnstile.
@@ -11,6 +20,19 @@ const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverif
  * registro se rechaza; nunca se asume que el usuario es humano.
  */
 class TurnstileService {
+  #verifyUrl;
+  #fetchImpl;
+
+  /**
+   * @param {Object} [options]
+   * @param {string} [options.verifyUrl] — override explícito para pruebas
+   * @param {Function} [options.fetchImpl] — implementación de fetch para pruebas
+   */
+  constructor(options = {}) {
+    this.#verifyUrl = options?.verifyUrl ?? null;
+    this.#fetchImpl = options?.fetchImpl ?? null;
+  }
+
   /**
    * @param {Object} options
    * @param {string} options.secret
@@ -38,9 +60,11 @@ class TurnstileService {
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const verifyUrl = this.#verifyUrl || resolveVerifyUrl();
 
     try {
-      const response = await fetch(SITEVERIFY_URL, {
+      const fetchImpl = this.#fetchImpl ?? globalThis.fetch;
+      const response = await fetchImpl(verifyUrl, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body,

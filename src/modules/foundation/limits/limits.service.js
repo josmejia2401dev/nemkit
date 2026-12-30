@@ -159,6 +159,107 @@ class LimitsService {
     return this.getFeatures(userId);
   }
 
+  /** Error uniforme de límite de plan alcanzado. */
+  #limitReached(plan, limitKey, used, max) {
+    return new HttpError(
+      409,
+      `Límite del plan ${plan.name} alcanzado: ${used}/${max} ${LIMIT_LABELS[limitKey] ?? limitKey}`,
+      { code: 'PLAN_LIMIT_REACHED' },
+    );
+  }
+
+  async #resolveUserPlan(userId) {
+    const user = await User.findById(userId).select('limitUsage').lean();
+    return { user, plan: this.resolvePlan(user) };
+  }
+
+  #limitConfig(plan, limitKey) {
+    return hasOwn(plan.limits, limitKey) ? plan.limits[limitKey] : null;
+  }
+
+  #userKey(user, userId) {
+    return user?._id ?? userId;
+  }
+
+  /** Reinicio perezoso del periodo mensual, atómico vía filtro condicional. */
+  async #resetMonthlyPeriod(_id, period) {
+    await User.collection.updateOne(
+      { _id, 'limitUsage.used.period': { $ne: period } },
+      {
+        $set: {
+          'limitUsage.used.period': period,
+          'limitUsage.used.values': {},
+          'limitUsage.used.updatedAt': new Date(),
+        },
+      },
+    );
+  }
+
+  /**
+   * Reserva `amount` unidades de un límite mensual solo si caben en el cupo.
+   * Usa el driver nativo porque `used.values` es Mixed y no debe castearse.
+   */
+  async #reserveMonthlyUsage(_id, limitKey, period, amount, max) {
+    const path = `limitUsage.used.values.${limitKey}`;
+    const result = await User.collection.updateOne(
+      {
+        _id,
+        'limitUsage.used.period': period,
+        $or: [
+          { [path]: { $exists: false } },
+          { [path]: { $lte: max - amount } },
+        ],
+      },
+      {
+        $inc: { [path]: amount },
+        $set: { 'limitUsage.used.updatedAt': new Date() },
+      },
+    );
+    return Boolean(result && result.matchedCount === 1);
+  }
+
+  /** Libera unidades de un límite mensual del periodo indicado sin bajar de 0. */
+  async #releaseMonthlyUsage(_id, limitKey, period, amount = 1) {
+    const path = `limitUsage.used.values.${limitKey}`;
+    await User.collection.updateOne(
+      { _id, 'limitUsage.used.period': period },
+      [{
+        $set: {
+          [path]: {
+            $max: [0, { $subtract: [{ $ifNull: [`$${path}`, 0] }, amount] }],
+          },
+        },
+      }],
+    );
+  }
+
+  /** Incrementa la reserva temporal de un límite total y devuelve el total reservado. */
+  async #reserveTotalSlot(_id, limitKey) {
+    const path = `limitUsage.reservations.${limitKey}`;
+    const updated = await User.collection.findOneAndUpdate(
+      { _id },
+      { $inc: { [path]: 1 } },
+      { returnDocument: 'after', projection: { [path]: 1 } },
+    );
+    const document = updated && typeof updated === 'object' && 'value' in updated ? updated.value : updated;
+    return normalizeUsed(document?.limitUsage?.reservations?.[limitKey]);
+  }
+
+  /** Devuelve la reserva temporal de un límite total sin bajar de 0. */
+  async #releaseTotalSlot(_id, limitKey) {
+    const path = `limitUsage.reservations.${limitKey}`;
+    await User.collection.updateOne(
+      { _id },
+      [{
+        $set: {
+          [path]: {
+            $max: [0, { $subtract: [{ $ifNull: [`$${path}`, 0] }, 1] }],
+          },
+        },
+      }],
+    );
+  }
+
   /** Corta la creación cuando el tenant ya alcanzó el límite del plan. */
   async assertCanCreate(userId, key) {
     const limitKey = validateLimitKey(key);
@@ -167,11 +268,7 @@ class LimitsService {
     if (!current) return;
 
     if (current.used >= current.max) {
-      throw new HttpError(
-        409,
-        `Límite del plan ${usage.plan.name} alcanzado: ${current.used}/${current.max} ${LIMIT_LABELS[limitKey] ?? limitKey}`,
-        { code: 'PLAN_LIMIT_REACHED' },
-      );
+      throw this.#limitReached(usage.plan, limitKey, current.used, current.max);
     }
   }
 
@@ -184,12 +281,107 @@ class LimitsService {
     if (!current) return;
 
     if (current.used + amountValue > current.max) {
-      throw new HttpError(
-        409,
-        `Límite del plan ${usage.plan.name} alcanzado: ${current.used}/${current.max} ${LIMIT_LABELS[limitKey] ?? limitKey}`,
-        { code: 'PLAN_LIMIT_REACHED' },
-      );
+      throw this.#limitReached(usage.plan, limitKey, current.used, current.max);
     }
+  }
+
+  /**
+   * Reserva atómicamente cupo para una creación y ejecuta `fn` solo si cabe.
+   * Mensual: incrementa `used.values` con filtro condicional nativo y lo
+   * devuelve si `fn` falla. Total: suma una reserva temporal, cuenta en vivo
+   * con el counter configurado y libera la reserva en `finally`.
+   */
+  async withLimitSlot(userId, key, fn) {
+    const limitKey = validateLimitKey(key);
+    const { user, plan } = await this.#resolveUserPlan(userId);
+    const config = this.#limitConfig(plan, limitKey);
+    if (!config) return fn();
+
+    const _id = this.#userKey(user, userId);
+
+    if (config.period === LIMIT_PERIOD.MONTH) {
+      const period = currentPeriod();
+      await this.#resetMonthlyPeriod(_id, period);
+      if (1 > config.max) {
+        const used = normalizeUsed(this.#monthlyUsed(user, period)[limitKey]);
+        throw this.#limitReached(plan, limitKey, used, config.max);
+      }
+      const reserved = await this.#reserveMonthlyUsage(_id, limitKey, period, 1, config.max);
+      if (!reserved) {
+        const used = normalizeUsed(this.#monthlyUsed(user, period)[limitKey]);
+        throw this.#limitReached(plan, limitKey, used, config.max);
+      }
+      try {
+        return await fn();
+      } catch (error) {
+        await this.#releaseMonthlyUsage(_id, limitKey, period);
+        throw error;
+      }
+    }
+
+    if (config.period === LIMIT_PERIOD.TOTAL) {
+      const counters = getCounters();
+      const counter = counters?.[limitKey];
+      if (typeof counter !== 'function') return fn();
+
+      const reserved = await this.#reserveTotalSlot(_id, limitKey);
+      let released = false;
+      const release = async () => {
+        if (released) return;
+        released = true;
+        await this.#releaseTotalSlot(_id, limitKey);
+      };
+      try {
+        const live = normalizeUsed(await counter(userId));
+        if (live + reserved > config.max) {
+          await release();
+          throw this.#limitReached(plan, limitKey, live, config.max);
+        }
+        return await fn();
+      } finally {
+        await release();
+      }
+    }
+
+    return fn();
+  }
+
+  /**
+   * Reserva atómica de consumo para límites mensuales. No-op para límites no
+   * definidos o totales. Si no cabe lanza 409 PLAN_LIMIT_REACHED.
+   */
+  async consume(userId, key, amount = 1) {
+    const limitKey = validateLimitKey(key);
+    const amountValue = validateLimitAmount(amount, 'amount');
+    const { user, plan } = await this.#resolveUserPlan(userId);
+    const config = this.#limitConfig(plan, limitKey);
+    if (!config || config.period !== LIMIT_PERIOD.MONTH || amountValue === 0) return;
+
+    const period = currentPeriod();
+    const _id = this.#userKey(user, userId);
+    await this.#resetMonthlyPeriod(_id, period);
+    if (amountValue > config.max) {
+      const used = normalizeUsed(this.#monthlyUsed(user, period)[limitKey]);
+      throw this.#limitReached(plan, limitKey, used, config.max);
+    }
+    const reserved = await this.#reserveMonthlyUsage(_id, limitKey, period, amountValue, config.max);
+    if (!reserved) {
+      const used = normalizeUsed(this.#monthlyUsed(user, period)[limitKey]);
+      throw this.#limitReached(plan, limitKey, used, config.max);
+    }
+  }
+
+  /** Devuelve unidades consumidas en el periodo mensual actual (no-op si no aplica). */
+  async release(userId, key, amount = 1) {
+    const limitKey = validateLimitKey(key);
+    const amountValue = validateLimitAmount(amount, 'amount');
+    const { user, plan } = await this.#resolveUserPlan(userId);
+    const config = this.#limitConfig(plan, limitKey);
+    if (!config || config.period !== LIMIT_PERIOD.MONTH || amountValue === 0) return;
+
+    const period = currentPeriod();
+    const _id = this.#userKey(user, userId);
+    await this.#releaseMonthlyUsage(_id, limitKey, period, amountValue);
   }
 
   /** Corte de un tope por petición definido por el plan del proyecto. */

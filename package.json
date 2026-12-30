@@ -13,7 +13,8 @@
   },
   "scripts": {
     "lint": "eslint src/ --ext .js",
-    "test": "node --test tests/**/*.test.js",
+    "test": "node --test tests/",
+    "test:contract": "node --test tests/contract/",
     "geoip:update": "node scripts/update-geoip.js"
   },
   "dependencies": {

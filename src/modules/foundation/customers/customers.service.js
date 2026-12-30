@@ -99,13 +99,12 @@ class CustomersService extends BaseService {
     if (String(data.documentNumber ?? '').trim().toUpperCase() === FINAL_CONSUMER.documentNumber) {
       throw HttpError.badRequest('Document number is reserved for the system final consumer');
     }
-    await limitsService.assertCanCreate(userId, 'contacts');
     await this.#assertDocumentAvailable(userId, data.documentNumber);
-    return this.repository.create({
+    return limitsService.withLimitSlot(userId, 'customers', () => this.repository.create({
       ...data,
       userId,
       status: data.status ?? CUSTOMER_STATUS.ACTIVE,
-    }, userId);
+    }, userId));
   }
 
   async update(id, data, userId) {

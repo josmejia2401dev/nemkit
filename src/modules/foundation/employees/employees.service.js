@@ -146,22 +146,23 @@ class EmployeesService extends BaseService {
     if (!EMPLOYEE_ROLE_TO_USER_ROLES[employeeData.role]) {
       throw HttpError.badRequest('Invalid employee role');
     }
-    await limitsService.assertCanCreate(userId, 'employees');
     // El correo no puede chocar con una cuenta de empresa (users).
     const companyWithEmail = await usersService.findByEmail(email);
     if (companyWithEmail) throw HttpError.conflict('Email already registered');
 
     const passwordHash = await hashPassword(password);
     try {
-      const employee = await this.repository.create({
-        _id: UniqueNumberUtil.generateRaw(),
-        userId,
-        ...employeeData,
-        passwordHash,
-        security: { mustChangePassword: false },
-      }, actorId);
-      this.#invalidateOptions();
-      return employee;
+      return await limitsService.withLimitSlot(userId, 'employees', async () => {
+        const employee = await this.repository.create({
+          _id: UniqueNumberUtil.generateRaw(),
+          userId,
+          ...employeeData,
+          passwordHash,
+          security: { mustChangePassword: false },
+        }, actorId);
+        this.#invalidateOptions();
+        return employee;
+      });
     } catch (error) {
       if (error?.code === 11000) {
         if (String(error?.message ?? '').includes('documentNumber')) {

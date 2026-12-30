@@ -54,13 +54,12 @@ class SuppliersService extends BaseService {
   }
 
   async create(data, userId) {
-    await limitsService.assertCanCreate(userId, 'contacts');
     await this.#assertDocumentAvailable(userId, data.documentNumber);
-    return this.repository.create({
+    return limitsService.withLimitSlot(userId, 'contacts', () => this.repository.create({
       ...data,
       userId,
       status: data.status ?? CUSTOMER_STATUS.ACTIVE,
-    }, userId);
+    }, userId));
   }
 
   async update(id, data, userId) {

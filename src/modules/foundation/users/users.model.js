@@ -51,6 +51,10 @@ const UserSchema = applyPlatformSchema({
       values: { type: mongoose.Schema.Types.Mixed, default: {} },
       updatedAt: { type: Date, default: null },
     },
+    // Reservas temporales por límite mientras se completa la operación. Los
+    // límites `total` viven en counters en vivo; estas reservas evitan que
+    // peticiones concurrentes sobrepasen el cupo.
+    reservations: { type: mongoose.Schema.Types.Mixed, default: {} },
   },
   // Usuario dueño de la empresa asociada; null para cuentas sin empresa.
   userId:       { type: Number, default: null, index: true },

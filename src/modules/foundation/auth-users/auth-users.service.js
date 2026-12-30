@@ -119,13 +119,18 @@ class AuthService {
 
     try {
       const user = await usersService.findByEmail(email);
-      if (!user) throw HttpError.unauthorized('Invalid credentials');
+      if (!user) {
+        getLogger().warn('Login failed', { found: false });
+        throw HttpError.unauthorized('Invalid credentials');
+      }
       if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
       await assertNotSecurityBlocked(user.email, deviceInfo.ip);
 
       if (user.security?.lockedUntil && new Date(user.security.lockedUntil) > new Date()) {
-        const min = Math.ceil((new Date(user.security.lockedUntil) - new Date()) / 60000);
-        throw new HttpError(429, `Account locked. Try again in ${min} minutes`);
+        getLogger().warn('Login rejected for temporarily locked account', {
+          userId: user.id,
+        });
+        throw HttpError.unauthorized('Invalid credentials');
       }
 
       const valid = await comparePassword(password, user.passwordHash);
@@ -133,15 +138,26 @@ class AuthService {
         const attempts = (user.security?.loginAttempts ?? 0) + 1;
         if (attempts >= MAX_LOGIN_ATTEMPTS) {
           const lockedAt = new Date();
+          const lockedUntil = new Date(lockedAt.getTime() + LOCK_DURATION_MS);
           await usersService.updateLoginSecurity(user.id, {
             'security.loginAttempts': 0,
             'security.lastLockedAt': lockedAt,
-            'security.lockedUntil': new Date(lockedAt.getTime() + LOCK_DURATION_MS),
+            'security.lockedUntil': lockedUntil,
           });
-          throw new HttpError(429, `Account locked for 15 minutes`);
+          getLogger().warn('Login account locked after repeated failures', {
+            userId: user.id,
+            maxAttempts: MAX_LOGIN_ATTEMPTS,
+            lockedUntil,
+          });
+          throw HttpError.unauthorized('Invalid credentials');
         }
         await usersService.updateLoginSecurity(user.id, { 'security.loginAttempts': attempts });
-        throw HttpError.unauthorized(`Invalid credentials. ${MAX_LOGIN_ATTEMPTS - attempts} attempts remaining`);
+        getLogger().warn('Login failed', {
+          userId: user.id,
+          attempts,
+          maxAttempts: MAX_LOGIN_ATTEMPTS,
+        });
+        throw HttpError.unauthorized('Invalid credentials');
       }
 
       if (isEmailVerificationEnabled() && user.emailVerified !== true) {

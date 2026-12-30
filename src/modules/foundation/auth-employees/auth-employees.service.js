@@ -37,15 +37,20 @@ class AuthEmployeeService {
     try {
       const normalized = String(email ?? '').trim().toLowerCase();
       const employee = await employeesService.findByEmailWithPassword(normalized);
-      if (!employee) throw HttpError.unauthorized('Invalid credentials');
+      if (!employee) {
+        getLogger().warn('Employee login failed', { found: false });
+        throw HttpError.unauthorized('Invalid credentials');
+      }
       if (employee.recordStatus !== 'active' || employee.status !== EMPLOYEE_STATUS.ACTIVE) {
         throw HttpError.forbidden('Employee account inactive');
       }
       await assertNotSecurityBlocked(employee.email, deviceInfo.ip);
 
       if (employee.security?.lockedUntil && new Date(employee.security.lockedUntil) > new Date()) {
-        const min = Math.ceil((new Date(employee.security.lockedUntil) - new Date()) / 60000);
-        throw new HttpError(429, `Account locked. Try again in ${min} minutes`);
+        getLogger().warn('Employee login rejected for temporarily locked account', {
+          employeeId: employee.id,
+        });
+        throw HttpError.unauthorized('Invalid credentials');
       }
 
       const valid = await comparePassword(password, employee.passwordHash);
@@ -53,15 +58,26 @@ class AuthEmployeeService {
         const attempts = (employee.security?.loginAttempts ?? 0) + 1;
         if (attempts >= MAX_LOGIN_ATTEMPTS) {
           const lockedAt = new Date();
+          const lockedUntil = new Date(lockedAt.getTime() + LOCK_DURATION_MS);
           await employeesService.updateLoginSecurity(employee.id, {
             'security.loginAttempts': 0,
             'security.lastLockedAt': lockedAt,
-            'security.lockedUntil': new Date(lockedAt.getTime() + LOCK_DURATION_MS),
+            'security.lockedUntil': lockedUntil,
           });
-          throw new HttpError(429, 'Account locked for 15 minutes');
+          getLogger().warn('Employee login account locked after repeated failures', {
+            employeeId: employee.id,
+            maxAttempts: MAX_LOGIN_ATTEMPTS,
+            lockedUntil,
+          });
+          throw HttpError.unauthorized('Invalid credentials');
         }
         await employeesService.updateLoginSecurity(employee.id, { 'security.loginAttempts': attempts });
-        throw HttpError.unauthorized(`Invalid credentials. ${MAX_LOGIN_ATTEMPTS - attempts} attempts remaining`);
+        getLogger().warn('Employee login failed', {
+          employeeId: employee.id,
+          attempts,
+          maxAttempts: MAX_LOGIN_ATTEMPTS,
+        });
+        throw HttpError.unauthorized('Invalid credentials');
       }
 
       await employeesService.updateLoginSecurity(employee.id, {

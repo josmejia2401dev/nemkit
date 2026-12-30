@@ -7,10 +7,11 @@ const {
   REGISTRATION_DECISIONS,
 } = require('../security.constants');
 
-const listObservationsSchema = createValidator({
+const listGeoIpsSchema = createValidator({
   page: { type: 'number', toNumber: true, min: 1 },
   limit: { type: 'number', toNumber: true, min: 1, max: 100 },
   search: { type: 'string', trim: true, maxLength: 100 },
+  ip: { type: 'string', trim: true, maxLength: 64 },
   country: {
     type: 'string',
     trim: true,
@@ -20,12 +21,10 @@ const listObservationsSchema = createValidator({
     pattern: /^[A-Z]{2}$/,
   },
   countrySource: { type: 'string', trim: true, enum: COUNTRY_SOURCES },
-  eventType: { type: 'string', trim: true, enum: AUDIT_EVENT_TYPES },
-  decision: { type: 'string', trim: true, enum: REGISTRATION_DECISIONS },
-  requestId: { type: 'string', trim: true, maxLength: 128 },
-  userId: { type: 'number', toNumber: true, min: 1 },
+  lastEventType: { type: 'string', trim: true, enum: AUDIT_EVENT_TYPES },
+  lastDecision: { type: 'string', trim: true, enum: REGISTRATION_DECISIONS },
   from: { type: 'date' },
   to: { type: 'date' },
 });
 
-module.exports = { listObservationsSchema };
+module.exports = { listGeoIpsSchema };

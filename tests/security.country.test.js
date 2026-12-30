@@ -11,7 +11,6 @@ const observations = [];
 configureFoundation({
   env: {
     TURNSTILE_SECRET_KEY: 'test-secret',
-    GEO_OBSERVATION_TTL_DAYS: '30',
   },
   logger: {
     info() {},
@@ -27,11 +26,11 @@ const { blockedIpService } = require('../src/modules/foundation/security/blocked
 const { blockedEmailService } = require('../src/modules/foundation/security/blocked-emails/blocked-email.service');
 const { turnstileService } = require('../src/modules/foundation/security/turnstile.service');
 const { registrationAuditService } = require('../src/modules/foundation/security/registration-audit/registration-audit.service');
-const { geoObservationService } = require('../src/modules/foundation/security/geo-observations/geo-observation.service');
+const { geoIpService } = require('../src/modules/foundation/security/geo-ips/geo-ip.service');
 const { registrationSecurity } = require('../src/modules/foundation/security/registration-security.service');
 const { invalidateSecurityConfig } = require('../src/modules/foundation/security/security.config');
-const GeoObservation = require('../src/modules/foundation/security/geo-observations/geo-observation.model');
-const { GeoObservationService } = require('../src/modules/foundation/security/geo-observations/geo-observation.service');
+const GeoIp = require('../src/modules/foundation/security/geo-ips/geo-ip.model');
+const { GeoIpService } = require('../src/modules/foundation/security/geo-ips/geo-ip.service');
 
 const original = {
   activeCodes: SecurityCountryRepository.prototype.activeCodes,
@@ -40,7 +39,7 @@ const original = {
   blockedEmail: blockedEmailService.findBlocking,
   turnstile: turnstileService.verify,
   audit: registrationAuditService.record,
-  observation: geoObservationService.record,
+  observation: geoIpService.record,
 };
 
 test.before(() => {
@@ -50,7 +49,7 @@ test.before(() => {
   blockedEmailService.findBlocking = async () => null;
   turnstileService.verify = async () => ({ success: true, errorCode: null });
   registrationAuditService.record = async () => ({});
-  geoObservationService.record = async (attempt, result) => {
+  geoIpService.record = async (attempt, result) => {
     observations.push({ attempt, result });
     return {};
   };
@@ -64,7 +63,7 @@ test.after(() => {
   blockedEmailService.findBlocking = original.blockedEmail;
   turnstileService.verify = original.turnstile;
   registrationAuditService.record = original.audit;
-  geoObservationService.record = original.observation;
+  geoIpService.record = original.observation;
 });
 
 test('normaliza códigos ISO y decide contra la lista permitida', () => {
@@ -162,20 +161,25 @@ test('login y recuperación aceptan país opcional sin bloquear por lista', asyn
   }
 });
 
-test('el modelo de observaciones define TTL configurable e índices de consulta', () => {
-  const indexes = GeoObservation.schema.indexes();
-  const ttl = indexes.find(([spec]) => spec.createdAt === 1 && Object.keys(spec).length === 1);
-  assert.ok(ttl, 'índice TTL sobre createdAt');
-  assert.equal(ttl[1].expireAfterSeconds, 30 * 24 * 60 * 60);
-  assert.ok(indexes.some(([spec]) => spec.ip === 1 && spec.createdAt === -1));
-  assert.ok(indexes.some(([spec]) => spec.country === 1 && spec.createdAt === -1));
+test('el índice geo-ip tiene un documento único por IP y no define TTL', () => {
+  const indexes = GeoIp.schema.indexes();
+  const ipIndex = indexes.find(([spec]) => spec.ip === 1 && Object.keys(spec).length === 1);
+  assert.ok(ipIndex, 'índice por ip');
+  assert.equal(ipIndex[1].unique, true, 'la IP debe ser única');
+  assert.equal(
+    indexes.some(([, options]) => options && options.expireAfterSeconds !== undefined),
+    false,
+    'el índice por IP no debe tener TTL',
+  );
+  assert.ok(indexes.some(([spec]) => spec.country === 1 && spec.lastSeenAt === -1));
+  assert.ok(indexes.some(([spec]) => spec.lastSeenAt === -1));
 });
 
-test('GeoObservationService normaliza y guarda los campos de la observación', async () => {
+test('GeoIpService normaliza los campos del evento antes de actualizar el índice', async () => {
   const saved = [];
-  const service = new GeoObservationService({
-    async create(data, userId) {
-      saved.push({ data, userId });
+  const service = new GeoIpService({
+    async recordEvent(data) {
+      saved.push(data);
       return data;
     },
   });
@@ -193,12 +197,10 @@ test('GeoObservationService normaliza y guarda los campos de la observación', a
   }, {
     decision: 'allowed',
     reasonCode: 'OK',
-    userId: 42,
   });
 
   assert.equal(saved.length, 1);
-  assert.equal(saved[0].userId, 42);
-  assert.deepEqual(saved[0].data, {
+  assert.deepEqual(saved[0], {
     ip: '181.79.1.2',
     subnet: '181.79.1.0/24',
     country: 'VE',
@@ -210,6 +212,5 @@ test('GeoObservationService normaliza y guarda los campos de la observación', a
     decision: 'allowed',
     reasonCode: 'OK',
     requestId: 'req-1',
-    userId: 42,
   });
 });

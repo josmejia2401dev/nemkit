@@ -7,7 +7,7 @@ const { blockedEmailService } = require('./blocked-emails/blocked-email.service'
 const { blockedIpService } = require('./blocked-ips/blocked-ip.service');
 const { securityExceptionService } = require('./security-exceptions/security-exception.service');
 const { registrationAuditService } = require('./registration-audit/registration-audit.service');
-const { geoObservationService } = require('./geo-observations/geo-observation.service');
+const { geoIpService } = require('./geo-ips/geo-ip.service');
 const { turnstileService } = require('./turnstile.service');
 const {
   REGISTRATION_DECISION,
@@ -141,7 +141,7 @@ class RegistrationSecurityService {
       } else {
         // Los rechazos por país no van a la auditoría de seguridad, pero sí
         // alimentan las observaciones geográficas.
-        await geoObservationService.record(attempt, {
+        await geoIpService.record(attempt, {
           decision: REGISTRATION_DECISION.REJECTED,
           reasonCode: this.#reasonCode(error, attempt.eventType),
         });
@@ -249,7 +249,7 @@ class RegistrationSecurityService {
         getLogger().warn('Registration audit could not be stored', { error: error?.message });
       } catch { /* logger no disponible */ }
     }
-    await geoObservationService.record(attempt, result);
+    await geoIpService.record(attempt, result);
   }
 }
 

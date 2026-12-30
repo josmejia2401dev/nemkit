@@ -33,6 +33,16 @@ function requestPath(req) {
   return String(req.originalUrl ?? req.path ?? '').split('?')[0] || undefined;
 }
 
+function telemetryFrom(payload) {
+  return {
+    country: payload.country,
+    countrySource: payload.countrySource,
+    region: payload.region,
+    locale: payload.locale,
+    timezone: payload.timezone,
+  };
+}
+
 function toBodyWithSession(res, result) {
   if (!result || typeof result !== 'object') return result;
   const { refreshToken, ...body } = result;
@@ -64,6 +74,7 @@ class AuthController {
       const { email, password, turnstileToken } = payload;
       const result = await this.service.login(email, password, {
         ...this.#device(req),
+        ...telemetryFrom(payload),
         turnstileToken,
       });
       return success(res, toBodyWithSession(res, result), 'Login successful');
@@ -132,6 +143,7 @@ class AuthController {
       if (!payload) return;
       const result = await this.service.forgotPassword(payload.email, {
         ...this.#device(req),
+        ...telemetryFrom(payload),
         turnstileToken: payload.turnstileToken,
         requestPath: requestPath(req),
       });
@@ -146,6 +158,7 @@ class AuthController {
       const { token, newPassword, turnstileToken } = payload;
       const result = await this.service.resetPassword(token, newPassword, {
         ...this.#device(req),
+        ...telemetryFrom(payload),
         turnstileToken,
         requestPath: requestPath(req),
       });

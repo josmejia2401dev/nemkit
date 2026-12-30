@@ -1,12 +1,13 @@
 'use strict';
 
 const { HttpError, RequestContext } = require('../internal');
-const { getGeolocation, getLogger } = require('../context');
+const { getLogger } = require('../context');
 const { getEffectiveSecurityConfig } = require('./security.config');
 const { blockedEmailService } = require('./blocked-emails/blocked-email.service');
 const { blockedIpService } = require('./blocked-ips/blocked-ip.service');
 const { securityExceptionService } = require('./security-exceptions/security-exception.service');
 const { registrationAuditService } = require('./registration-audit/registration-audit.service');
+const { geoObservationService } = require('./geo-observations/geo-observation.service');
 const { turnstileService } = require('./turnstile.service');
 const {
   REGISTRATION_DECISION,
@@ -14,8 +15,10 @@ const {
   REGISTRATION_REASONS,
   AUDIT_EVENT,
   BOT_SIGNAL,
+  COUNTRY_SOURCES,
 } = require('./security.constants');
 const {
+  normalizeCountryCode,
   normalizeEmail,
   emailDomain,
   normalizeIp,
@@ -32,48 +35,6 @@ function reject(statusCode, message, code, extra = {}) {
   return error;
 }
 
-let geoip = null;
-let geoipLoaded = false;
-let dbip = null;
-let dbipLoaded = false;
-
-/**
- * Fallback legado de geolocalización con `geoip-lite` (dependencia opcional).
- * Solo se usa si el snapshot local de DB-IP no está disponible.
- */
-function countryFromLegacyGeoip(ip) {
-  if (!ip) return { country: null, source: null };
-  if (!geoipLoaded) {
-    geoipLoaded = true;
-    try { geoip = require('geoip-lite'); } catch { geoip = null; }
-  }
-  if (!geoip) return { country: null, source: null };
-  try {
-    const record = geoip.lookup(ip);
-    return { country: record?.country ?? null, source: 'geoip-lite' };
-  } catch {
-    return { country: null, source: null };
-  }
-}
-
-/**
- * Resolución local de país. Prioriza el snapshot DB-IP Lite (MMDB) incluido;
- * `geoip-lite` queda como respaldo únicamente si el snapshot no está
- * disponible. Si el resolvedor inyectado existe, se usa antes que todo.
- */
-function countryFromGeoip(ip) {
-  if (!ip) return { country: null, source: null };
-  if (!dbipLoaded) {
-    dbipLoaded = true;
-    try { dbip = require('../../../packages/adapters/geoip'); } catch { dbip = null; }
-  }
-  if (typeof dbip?.isAvailable === 'function' && dbip.isAvailable()) {
-    const resolved = dbip.resolveCountry(ip);
-    return { country: resolved?.country ?? null, source: resolved?.source ?? 'dbip-lite' };
-  }
-  return countryFromLegacyGeoip(ip);
-}
-
 class RegistrationSecurityService {
   /**
    * Evalúa un intento de registro o inicio de sesión y lanza HttpError si debe
@@ -88,7 +49,12 @@ class RegistrationSecurityService {
    * @param {string|null} input.userAgent
    * @param {string|null} input.turnstileToken
    * @param {string} [input.requestPath]
-   * @param {'registration'|'login'} [input.eventType]
+   * @param {'registration'|'login'|'password_reset'} [input.eventType]
+   * @param {string|null} [input.country] — ISO-2 declarado/detectado por el cliente
+   * @param {string|null} [input.countrySource]
+   * @param {string|null} [input.region]
+   * @param {string|null} [input.locale]
+   * @param {string|null} [input.timezone]
    * @returns {Promise<Object>} intento evaluado para auditar el resultado final
    */
   async assertAllowed(input = {}) {
@@ -115,16 +81,20 @@ class RegistrationSecurityService {
         }
       }
 
-      if (!exempt) {
-        const resolved = await this.#resolveCountry(attempt.ip);
-        attempt.country = resolved.country;
-        attempt.countrySource = resolved.source;
-
+      // La geocerca por país se aplica solo al registro. En login y
+      // recuperación de contraseña el país es telemetría opcional.
+      if (!exempt && attempt.eventType === AUDIT_EVENT.REGISTRATION) {
         if (resolveCountryDecision(config.allowedCountries, attempt.country) === 'reject') {
           const code = attempt.country
             ? REGISTRATION_REASON.COUNTRY_NOT_ALLOWED
             : REGISTRATION_REASON.COUNTRY_UNKNOWN;
-          const error = reject(403, 'Access is not available in your region', code);
+          const error = reject(
+            403,
+            attempt.country
+              ? 'Access is not available in your region'
+              : 'Country could not be determined',
+            code,
+          );
           error.skipAudit = true;
           throw error;
         }
@@ -167,6 +137,13 @@ class RegistrationSecurityService {
           decision: REGISTRATION_DECISION.REJECTED,
           reasonCode: this.#reasonCode(error, attempt.eventType),
           reasonDetail: error.reasonDetail ?? error.message,
+        });
+      } else {
+        // Los rechazos por país no van a la auditoría de seguridad, pero sí
+        // alimentan las observaciones geográficas.
+        await geoObservationService.record(attempt, {
+          decision: REGISTRATION_DECISION.REJECTED,
+          reasonCode: this.#reasonCode(error, attempt.eventType),
         });
       }
       throw error;
@@ -213,14 +190,21 @@ class RegistrationSecurityService {
   #buildAttempt(input) {
     const email = normalizeEmail(input.email);
     const ip = normalizeIp(input.ip);
+    const country = normalizeCountryCode(input.country);
+    const countrySource = COUNTRY_SOURCES.includes(input.countrySource)
+      ? input.countrySource
+      : (country ? 'client' : null);
     return {
       eventType: resolveAuditEventType(input.eventType, input.requestPath),
       email,
       emailDomain: emailDomain(email),
       ip,
       subnet: subnetKey(ip),
-      country: null,
-      countrySource: null,
+      country,
+      countrySource,
+      region: truncate(input.region, 120) || null,
+      locale: truncate(input.locale, 35) || null,
+      timezone: truncate(input.timezone, 64) || null,
       userAgent: truncate(input.userAgent, 512),
       requestPath: truncate(input.requestPath ?? '/register', 128),
       requestId: truncate(RequestContext.getRequestId(), 128),
@@ -228,28 +212,6 @@ class RegistrationSecurityService {
       captchaSuccess: false,
       captchaError: null,
     };
-  }
-
-  async #resolveCountry(ip) {
-    const geolocation = getGeolocation();
-    if (typeof geolocation?.resolveCountry !== 'function') {
-      return countryFromGeoip(ip);
-    }
-
-    try {
-      const resolved = await geolocation.resolveCountry(ip);
-      const country = typeof resolved === 'string' ? resolved : resolved?.country;
-      const source = typeof resolved === 'object' && resolved?.source ? resolved.source : 'geolocation';
-      const normalized = String(country ?? '').trim().toUpperCase();
-      return /^[A-Z]{2}$/.test(normalized)
-        ? { country: normalized, source }
-        : { country: null, source: null };
-    } catch (error) {
-      try {
-        getLogger().warn('Geolocation resolution failed', { error: error?.message });
-      } catch { /* logger no disponible */ }
-      return { country: null, source: null };
-    }
   }
 
   #reasonCode(error, eventType) {
@@ -287,11 +249,11 @@ class RegistrationSecurityService {
         getLogger().warn('Registration audit could not be stored', { error: error?.message });
       } catch { /* logger no disponible */ }
     }
+    await geoObservationService.record(attempt, result);
   }
 }
 
 module.exports = {
   RegistrationSecurityService,
   registrationSecurity: new RegistrationSecurityService(),
-  countryFromGeoip,
 };

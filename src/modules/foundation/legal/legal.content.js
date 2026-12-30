@@ -276,6 +276,7 @@ const PRIVACY_DOCUMENT = {
         'Datos de identificación y contacto: nombre y apellidos, correo electrónico, número telefónico, nombre comercial o empresarial.',
         'Datos de la cuenta: credenciales de acceso (almacenadas de forma cifrada), roles, plan y configuración.',
         'Datos técnicos: dirección IP, tipo de dispositivo, sistema operativo, navegador utilizado, identificadores de sesión y registros de acceso.',
+        'Datos de ubicación aproximada: país, región, zona horaria e idioma detectados o seleccionados en el navegador durante el registro o la autenticación, usados para controles de seguridad, prevención de fraude y analítica agregada.',
         'Datos operativos: inventarios, productos, precios, pedidos, configuraciones e información cargada voluntariamente por el usuario.',
         'Datos de uso: funcionalidades utilizadas, errores y métricas agregadas para mejorar el servicio.',
       ],

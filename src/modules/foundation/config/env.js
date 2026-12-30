@@ -20,6 +20,7 @@ function loadFoundationEnv(options = {}) {
     ADMIN_EMAIL: { required: true },
     ADMIN_PASSWORD: { required: true },
     ADMIN_FULLNAME: { required: true },
+    GEO_OBSERVATION_TTL_DAYS: { type: "number", default: 90 },
     TURNSTILE_VERIFY_URL: { default: '' },
   }, {
     path: options.path ?? process.cwd(),

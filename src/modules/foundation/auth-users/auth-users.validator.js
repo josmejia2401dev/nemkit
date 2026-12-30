@@ -2,6 +2,29 @@
 
 const { createValidator, PATTERNS, validatePassword } = require('../internal');
 const { LEGAL_ACCEPTANCE_REQUIRED_MESSAGE } = require('../legal/legal.constants');
+const { COUNTRY_SOURCES } = require('../security/security.constants');
+
+/**
+ * Señales geográficas opcionales enviadas por el frontend. En registro el país
+ * es obligatorio a nivel de regla de seguridad; en login/recuperación es solo
+ * telemetría para la geocerca propia.
+ */
+const countryField = {
+  type: 'string',
+  trim: true,
+  uppercase: true,
+  minLength: 2,
+  maxLength: 2,
+  pattern: /^[A-Z]{2}$/,
+};
+
+const telemetryFields = {
+  country: countryField,
+  countrySource: { type: 'string', trim: true, enum: COUNTRY_SOURCES },
+  region: { type: 'string', trim: true, maxLength: 120 },
+  locale: { type: 'string', trim: true, maxLength: 35 },
+  timezone: { type: 'string', trim: true, maxLength: 64 },
+};
 
 const registerSchema = createValidator({
   fullName: { type: 'string', required: true, trim: true, minLength: 2, maxLength: 100 },
@@ -45,6 +68,7 @@ const registerSchema = createValidator({
   privacyVersion: { type: 'string', trim: true, maxLength: 32 },
   // Autorización opcional e independiente de comunicaciones comerciales.
   marketingConsent: { type: 'boolean', default: false },
+  ...telemetryFields,
 });
 
 const loginSchema = createValidator({
@@ -53,6 +77,7 @@ const loginSchema = createValidator({
   // Token de Cloudflare Turnstile. La capa de seguridad lo exige igual que en
   // el registro; aquí solo se transporta sin persistirse.
   turnstileToken: { type: 'string', trim: true, maxLength: 2048 },
+  ...telemetryFields,
 });
 
 const refreshSchema = createValidator({
@@ -62,6 +87,7 @@ const refreshSchema = createValidator({
 const forgotPasswordSchema = createValidator({
   email: { type: 'email', required: true, trim: true, lowercase: true, maxLength: 254 },
   turnstileToken: { type: 'string', trim: true, maxLength: 2048 },
+  ...telemetryFields,
 });
 
 const resetPasswordSchema = createValidator({
@@ -73,6 +99,7 @@ const resetPasswordSchema = createValidator({
     custom: (value) => validatePassword(value),
   },
   turnstileToken: { type: 'string', trim: true, maxLength: 2048 },
+  ...telemetryFields,
 });
 
 const verifyEmailSchema = createValidator({

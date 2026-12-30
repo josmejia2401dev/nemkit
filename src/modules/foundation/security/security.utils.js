@@ -177,6 +177,13 @@ function resolveAuditEventType(eventType, requestPath) {
     : auditEventTypeFromPath(requestPath);
 }
 
+/** Normaliza un código ISO 3166-1 alpha-2 a mayúsculas; inválido -> null. */
+function normalizeCountryCode(value) {
+  if (typeof value !== 'string') return null;
+  const code = value.trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(code) ? code : null;
+}
+
 /** Recorta texto libre para almacenarlo en auditoría. */
 function truncate(value, max) {
   if (value === null || value === undefined) return null;
@@ -230,6 +237,7 @@ function resolveCountryDecision(allowedCountries, country) {
 
 module.exports = {
   DISPOSABLE_EMAIL_DOMAINS,
+  normalizeCountryCode,
   resolveCountryDecision,
   normalizeEmail,
   emailDomain,

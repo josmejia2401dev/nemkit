@@ -24,7 +24,7 @@ npm install nemkit
 nemkit/src/
 ├── packages/                 → Toolkit reutilizable (nunca importa desde modules/)
 │   ├── core/                 → Núcleo puro: env, errors, data base, seguridad, resiliencia, helpers...
-│   ├── adapters/             → Infraestructura: Mongo, cache, logger, storage, queue, seeds, system, geoip
+│   ├── adapters/             → Infraestructura: Mongo, cache, logger, storage, queue, seeds, system
 │   └── http/                 → createApp, createServer, BaseController, errors HTTP, middlewares
 └── modules/
     └── foundation/           → Auth, usuarios, tokens, empleados, feedback, límites, seguridad y sys
@@ -35,7 +35,8 @@ El único punto de entrada público es `require('nemkit')` (`src/index.js`). Las
 ## Marca de empresa y registro
 
 - El dueño de la cuenta puede guardar `companyLogoUrl` (data URL acotada) y `companyWhatsapp` desde el perfil. Ambos se devuelven en `company` al iniciar sesión y en `GET /foundation/users/profile`.
-- El registro público usa una lista blanca de países (`foundation_security_countries`), sembrada con `CO` al primer arranque: solo los países activos pueden registrarse y se administran desde el panel de seguridad (`/superadmin/security`).
+- El registro público usa una lista blanca de países (`foundation_security_countries`), sembrada con `CO` al primer arranque: el frontend detecta el país (geolocalización del navegador → locale → timezone) o muestra un selector de Sudamérica, y solo los países activos pueden registrarse. La geocerca aplica únicamente al registro; login y recuperación aceptan el país como telemetría opcional sin bloquear.
+- Las observaciones geográficas de auth (`foundation_security_geo_observations`) guardan IP del servidor, subnet, país/fuente, locale, timezone, evento y decisión con TTL configurable (`GEO_OBSERVATION_TTL_DAYS`, 90 días por defecto). Se consultan como superadmin en `GET /foundation/sys/security/geo/observations` y `/stats`.
 - La auditoría de seguridad (`foundation_security_registrations`) diferencia `eventType: registration | login` (incluye login de empresa y de empleado), con motivo `LOGIN_FAILED` para fallos de autenticación. Expone filtro `eventType`, CSV con columna `evento` y purga manual por `ids`, `all` u `olderThanDays` (1–3650) en `POST /foundation/sys/security/registrations/purge`.
 
 ## Foundation

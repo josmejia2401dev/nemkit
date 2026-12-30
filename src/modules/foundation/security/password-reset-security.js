@@ -118,6 +118,11 @@ class PasswordResetSecurityService {
    * @param {string|null} [input.ip]
    * @param {string|null} [input.userAgent]
    * @param {string|null} [input.turnstileToken]
+   * @param {string|null} [input.country]
+   * @param {string|null} [input.countrySource]
+   * @param {string|null} [input.region]
+   * @param {string|null} [input.locale]
+   * @param {string|null} [input.timezone]
    * @param {string} [input.requestPath]
    * @param {string} [input.eventType]
    * @returns {Promise<Object>} intento evaluado para auditar el resultado final
@@ -142,6 +147,11 @@ class PasswordResetSecurityService {
         ip: input.ip ?? null,
         userAgent: input.userAgent ?? null,
         turnstileToken: input.turnstileToken,
+        country: input.country,
+        countrySource: input.countrySource,
+        region: input.region,
+        locale: input.locale,
+        timezone: input.timezone,
         requestPath,
         eventType,
       });

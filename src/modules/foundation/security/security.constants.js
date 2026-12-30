@@ -71,6 +71,17 @@ const REGISTRATION_REASON = Object.freeze({
 
 const REGISTRATION_REASONS = Object.freeze(Object.values(REGISTRATION_REASON));
 
+/** Origen del país reportado por el cliente (registro y telemetría opcional). */
+const COUNTRY_SOURCE = Object.freeze({
+  BROWSER_GEOLOCATION: 'browser-geolocation',
+  BROWSER_LOCALE: 'browser-locale',
+  BROWSER_TIMEZONE: 'browser-timezone',
+  USER_SELECTION: 'user-selection',
+  CLIENT: 'client',
+});
+
+const COUNTRY_SOURCES = Object.freeze(Object.values(COUNTRY_SOURCE));
+
 /** Tipo de evento auditado. `login` agrupa login de empresa y de empleado. */
 const AUDIT_EVENT = Object.freeze({
   REGISTRATION: 'registration',
@@ -117,6 +128,8 @@ module.exports = {
   REGISTRATION_REASONS,
   AUDIT_EVENT,
   AUDIT_EVENT_TYPES,
+  COUNTRY_SOURCE,
+  COUNTRY_SOURCES,
   REVIEW_STATUS,
   REVIEW_STATUSES,
   BOT_SIGNAL,

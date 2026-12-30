@@ -10,7 +10,7 @@ const {
 } = require('./foundation.constants');
 const { ACCOUNT_TYPE, ACCOUNT_TYPES } = require('./foundation.constants');
 const { paginationOptions, escapeRegex } = require('./query.utils');
-const { assertTurnstileConfigured } = require('./security/security.config');
+const { assertTurnstileConfigured } = require('./security/config/security.config');
 
 const constants = Object.freeze({
   LIMIT_PERIOD,
@@ -47,12 +47,12 @@ function createFoundation(options = {}) {
     CashWithdrawal: require('./cash-withdrawals/cash-withdrawals.model'),
     Payment: require('./payments/payments.model').Payment,
     Feedback: require('./feedback/feedback.model').Feedback,
-    BlockedEmail: require('./security/blocked-emails/blocked-email.model'),
-    BlockedIp: require('./security/blocked-ips/blocked-ip.model'),
+    BlockedEmail: require('./security/blocked-emails/blocked-emails.model'),
+    BlockedIp: require('./security/blocked-ips/blocked-ips.model'),
     RegistrationAudit: require('./security/registration-audit/registration-audit.model'),
-    GeoIp: require('./security/geo-ips/geo-ip.model'),
+    GeoIp: require('./security/geo-ips/geo-ips.model'),
     SecurityCountry: require('./security/security-country/security-country.model'),
-    SecurityException: require('./security/security-exceptions/security-exception.model'),
+    SecurityException: require('./security/security-exceptions/security-exceptions.model'),
     LegalAcceptance: require('./legal/legal.model'),
     ...(localPush ? {
       PushDevice: require('./push/push.model').PushDevice,
@@ -81,14 +81,14 @@ function createFoundation(options = {}) {
     sysCompanies: require('./sys-companies/sys-companies.service').platformCompaniesService,
     sysUsers: require('./sys-users/sys-users.service').platformUsersService,
     sysEmployees: require('./sys-employees/sys-employees.service').platformEmployeesService,
-    blockedEmails: require('./security/blocked-emails/blocked-email.service').blockedEmailService,
-    blockedIps: require('./security/blocked-ips/blocked-ip.service').blockedIpService,
+    blockedEmails: require('./security/blocked-emails/blocked-emails.service').blockedEmailService,
+    blockedIps: require('./security/blocked-ips/blocked-ips.service').blockedIpService,
     registrationAudit: require('./security/registration-audit/registration-audit.service').registrationAuditService,
-    geoIps: require('./security/geo-ips/geo-ip.service').geoIpService,
-    registrationSecurity: require('./security/registration-security.service').registrationSecurity,
-    passwordResetSecurity: require('./security/password-reset-security').passwordResetSecurity,
+    geoIps: require('./security/geo-ips/geo-ips.service').geoIpService,
+    registrationSecurity: require('./security/guards/registration-security.service').registrationSecurity,
+    passwordResetSecurity: require('./security/guards/password-reset-security').passwordResetSecurity,
     securityCountries: require('./security/security-country/security-country.service').securityCountryService,
-    securityExceptions: require('./security/security-exceptions/security-exception.service').securityExceptionService,
+    securityExceptions: require('./security/security-exceptions/security-exceptions.service').securityExceptionService,
     legal: require('./legal/legal.service').legalService,
     ...(localPush ? { push: require('./push/push.service').pushService } : {}),
   };

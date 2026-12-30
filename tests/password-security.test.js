@@ -4,11 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { configureFoundation } = require('../src/modules/foundation/context');
-const { validatePassword } = require('../src/modules/foundation/security/password-policy');
+const { validatePassword } = require('../src/modules/foundation/security/password/password-policy');
 const {
   PasswordResetSecurityService,
   createRateLimiter,
-} = require('../src/modules/foundation/security/password-reset-security');
+} = require('../src/modules/foundation/security/guards/password-reset-security');
 
 const silentLogger = { info() {}, warn() {}, error() {}, debug() {} };
 

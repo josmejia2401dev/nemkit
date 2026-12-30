@@ -1,7 +1,7 @@
 'use strict';
 
 const { success, HttpError } = require('../internal');
-const { resolveClientIp } = require('../security/request-context');
+const { resolveClientIp } = require('../security/shared/request-context');
 const {
   setSessionCookies,
   readCookie,

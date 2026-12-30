@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { HttpError } = require('../internal');
 const { getEnv } = require('../context');
-const { toBoolean } = require('../security/security.utils');
+const { toBoolean } = require('../security/shared/security.utils');
 
 const DEFAULT_REFRESH_COOKIE_NAME = 'nk_refresh';
 const DEFAULT_CSRF_COOKIE_NAME = 'nk_csrf';

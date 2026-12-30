@@ -2,13 +2,13 @@
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../../internal');
 const { remembered, invalidate, invalidatePrefix, queryHash } = require('../../runtime-cache');
-const { BlockedIpRepository } = require('./blocked-ip.repository');
+const { BlockedIpRepository } = require('./blocked-ips.repository');
 const {
   IP_BLOCK_KINDS,
   BLOCK_STATUS,
   BLOCK_STATUSES,
-} = require('../security.constants');
-const { normalizeIpBlock, ipMatchesCidr } = require('../security.utils');
+} = require('../shared/security.constants');
+const { normalizeIpBlock, ipMatchesCidr } = require('../shared/security.utils');
 
 class BlockedIpService extends BaseService {
   constructor() {

@@ -5,7 +5,7 @@ const {
   COUNTRY_SOURCES,
   AUDIT_EVENT_TYPES,
   REGISTRATION_DECISIONS,
-} = require('../security.constants');
+} = require('../shared/security.constants');
 
 const listGeoIpsSchema = createValidator({
   page: { type: 'number', toNumber: true, min: 1 },

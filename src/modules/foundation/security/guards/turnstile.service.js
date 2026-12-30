@@ -1,6 +1,6 @@
 'use strict';
 
-const { getEnv, getLogger } = require('../context');
+const { getEnv, getLogger } = require('../../context');
 
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { resolveClientIp } = require('../src/modules/foundation/security/request-context');
+const { resolveClientIp } = require('../src/modules/foundation/security/shared/request-context');
 const { isPublicIp, isTrustedProxy } = require('../src/packages/core/security/ip');
 
 const request = (headers, ip = '172.17.0.1') => ({

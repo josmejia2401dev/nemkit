@@ -1,13 +1,13 @@
 'use strict';
 
-const { HttpError, RequestContext } = require('../internal');
-const { getLogger } = require('../context');
-const { getEffectiveSecurityConfig } = require('./security.config');
-const { blockedEmailService } = require('./blocked-emails/blocked-email.service');
-const { blockedIpService } = require('./blocked-ips/blocked-ip.service');
-const { securityExceptionService } = require('./security-exceptions/security-exception.service');
-const { registrationAuditService } = require('./registration-audit/registration-audit.service');
-const { geoIpService } = require('./geo-ips/geo-ip.service');
+const { HttpError, RequestContext } = require('../../internal');
+const { getLogger } = require('../../context');
+const { getEffectiveSecurityConfig } = require('../config/security.config');
+const { blockedEmailService } = require('../blocked-emails/blocked-emails.service');
+const { blockedIpService } = require('../blocked-ips/blocked-ips.service');
+const { securityExceptionService } = require('../security-exceptions/security-exceptions.service');
+const { registrationAuditService } = require('../registration-audit/registration-audit.service');
+const { geoIpService } = require('../geo-ips/geo-ips.service');
 const { turnstileService } = require('./turnstile.service');
 const {
   REGISTRATION_DECISION,
@@ -16,9 +16,9 @@ const {
   AUDIT_EVENT,
   BOT_SIGNAL,
   COUNTRY_SOURCES,
-} = require('./security.constants');
+} = require('../shared/security.constants');
 const {
-  normalizeCountryCode,
+  normalizeAlpha2,
   normalizeEmail,
   emailDomain,
   normalizeIp,
@@ -27,7 +27,7 @@ const {
   isDisposableEmail,
   resolveCountryDecision,
   resolveAuditEventType,
-} = require('./security.utils');
+} = require('../shared/security.utils');
 
 function reject(statusCode, message, code, extra = {}) {
   const error = new HttpError(statusCode, message, { code });
@@ -190,7 +190,7 @@ class RegistrationSecurityService {
   #buildAttempt(input) {
     const email = normalizeEmail(input.email);
     const ip = normalizeIp(input.ip);
-    const country = normalizeCountryCode(input.country);
+    const country = normalizeAlpha2(input.country);
     const countrySource = COUNTRY_SOURCES.includes(input.countrySource)
       ? input.countrySource
       : (country ? 'client' : null);

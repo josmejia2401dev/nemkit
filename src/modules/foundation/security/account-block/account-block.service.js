@@ -1,6 +1,6 @@
 'use strict';
 
-const { getLogger } = require('../context');
+const { getLogger } = require('../../context');
 
 /**
  * Efectos colaterales de un bloqueo de correo/dominio sobre cuentas existentes:
@@ -16,7 +16,7 @@ class AccountBlockService {
     const accounts = await this.#findAccounts(target);
     if (!accounts.length) return { accounts: 0, sessionsRevoked: 0 };
 
-    const { tokensService } = require('../tokens/tokens.service');
+    const { tokensService } = require('../../tokens/tokens.service');
     let sessionsRevoked = 0;
 
     for (const account of accounts) {
@@ -39,8 +39,8 @@ class AccountBlockService {
   }
 
   async #findAccounts({ email, domain }) {
-    const { UsersRepository } = require('../users/users.repository');
-    const { EmployeesRepository } = require('../employees/employees.repository');
+    const { UsersRepository } = require('../../users/users.repository');
+    const { EmployeesRepository } = require('../../employees/employees.repository');
     const [users, employees] = await Promise.all([
       new UsersRepository().findByEmailOrDomain({ email, domain }),
       new EmployeesRepository().findByEmailOrDomain({ email, domain }),

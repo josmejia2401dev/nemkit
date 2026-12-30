@@ -1,8 +1,8 @@
 'use strict';
 
 const { MongoRepository, UniqueNumberUtil, RECORD_STATUS } = require('../../internal');
-const BlockedEmail = require('./blocked-email.model');
-const { BLOCK_KIND, BLOCK_STATUS, BLOCK_REASON, BLOCK_SOURCE } = require('../security.constants');
+const BlockedEmail = require('./blocked-emails.model');
+const { BLOCK_KIND, BLOCK_STATUS, BLOCK_REASON, BLOCK_SOURCE } = require('../shared/security.constants');
 
 class BlockedEmailRepository extends MongoRepository {
   constructor() {

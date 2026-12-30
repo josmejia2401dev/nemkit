@@ -1,7 +1,7 @@
 'use strict';
 
 const { express } = require('../../internal');
-const { geoIpController: c } = require('./geo-ip.controller');
+const { geoIpController: c } = require('./geo-ips.controller');
 
 const router = express.Router();
 

@@ -3,7 +3,7 @@
 const { HttpError, hashPassword, comparePassword, validatePassword } = require('../internal');
 const { usersService } = require('../users/users.service');
 const { tokensService } = require('../tokens/tokens.service');
-const { passwordResetSecurity } = require('../security/password-reset-security');
+const { passwordResetSecurity } = require('../security/guards/password-reset-security');
 
 class ProfileService {
   async get(userId) {

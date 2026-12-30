@@ -2,14 +2,14 @@
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../../internal');
 const { SecurityCountryRepository } = require('./security-country.repository');
-const { BLOCK_STATUS, BLOCK_STATUSES } = require('../security.constants');
-const { invalidateSecurityConfig } = require('../security.config');
+const { BLOCK_STATUS, BLOCK_STATUSES } = require('../shared/security.constants');
+const { invalidateSecurityConfig } = require('../config/security.config');
 const { remembered, invalidate, invalidatePrefix, queryHash } = require('../../runtime-cache');
 const {
   normalizeCountryCode,
   countryName,
   countryCatalog,
-} = require('../security.countries');
+} = require('./security-country.catalog');
 
 const MAX_BULK = 250;
 

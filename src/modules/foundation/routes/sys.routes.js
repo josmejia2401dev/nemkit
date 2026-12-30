@@ -7,7 +7,7 @@ const sysOverviewRoutes = require('../sys-overview/sys-overview.route');
 const sysUsersRoutes = require('../sys-users/sys-users.route');
 const sysCompaniesRoutes = require('../sys-companies/sys-companies.route');
 const sysEmployeesRoutes = require('../sys-employees/sys-employees.route');
-const securityRoutes = require('../security/security.route');
+const securityRoutes = require('../security/security.routes');
 const paymentsRoute = require('../payments/payments.route');
 
 const router = express.Router();

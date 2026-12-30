@@ -10,7 +10,7 @@ const {
   subnetKey,
   isDisposableEmail,
   normalizeDomain,
-} = require('../src/modules/foundation/security/security.utils');
+} = require('../src/modules/foundation/security/shared/security.utils');
 
 test('normaliza IPv4 e IPv6 mapeada', () => {
   assert.equal(normalizeIp(' 190.85.1.2 '), '190.85.1.2');

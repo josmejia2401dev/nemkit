@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { configureFoundation } = require('../src/modules/foundation/context');
-const { normalizeCountryCode, resolveCountryDecision } = require('../src/modules/foundation/security/security.utils');
+const { normalizeAlpha2, resolveCountryDecision } = require('../src/modules/foundation/security/shared/security.utils');
 
 const warnings = [];
 const observations = [];
@@ -21,16 +21,16 @@ configureFoundation({
 });
 
 const { SecurityCountryRepository } = require('../src/modules/foundation/security/security-country/security-country.repository');
-const { securityExceptionService } = require('../src/modules/foundation/security/security-exceptions/security-exception.service');
-const { blockedIpService } = require('../src/modules/foundation/security/blocked-ips/blocked-ip.service');
-const { blockedEmailService } = require('../src/modules/foundation/security/blocked-emails/blocked-email.service');
-const { turnstileService } = require('../src/modules/foundation/security/turnstile.service');
+const { securityExceptionService } = require('../src/modules/foundation/security/security-exceptions/security-exceptions.service');
+const { blockedIpService } = require('../src/modules/foundation/security/blocked-ips/blocked-ips.service');
+const { blockedEmailService } = require('../src/modules/foundation/security/blocked-emails/blocked-emails.service');
+const { turnstileService } = require('../src/modules/foundation/security/guards/turnstile.service');
 const { registrationAuditService } = require('../src/modules/foundation/security/registration-audit/registration-audit.service');
-const { geoIpService } = require('../src/modules/foundation/security/geo-ips/geo-ip.service');
-const { registrationSecurity } = require('../src/modules/foundation/security/registration-security.service');
-const { invalidateSecurityConfig } = require('../src/modules/foundation/security/security.config');
-const GeoIp = require('../src/modules/foundation/security/geo-ips/geo-ip.model');
-const { GeoIpService } = require('../src/modules/foundation/security/geo-ips/geo-ip.service');
+const { geoIpService } = require('../src/modules/foundation/security/geo-ips/geo-ips.service');
+const { registrationSecurity } = require('../src/modules/foundation/security/guards/registration-security.service');
+const { invalidateSecurityConfig } = require('../src/modules/foundation/security/config/security.config');
+const GeoIp = require('../src/modules/foundation/security/geo-ips/geo-ips.model');
+const { GeoIpService } = require('../src/modules/foundation/security/geo-ips/geo-ips.service');
 
 const original = {
   activeCodes: SecurityCountryRepository.prototype.activeCodes,
@@ -67,11 +67,11 @@ test.after(() => {
 });
 
 test('normaliza códigos ISO y decide contra la lista permitida', () => {
-  assert.equal(normalizeCountryCode(' co '), 'CO');
-  assert.equal(normalizeCountryCode('xx'), 'XX');
-  assert.equal(normalizeCountryCode('COL'), null);
-  assert.equal(normalizeCountryCode(''), null);
-  assert.equal(normalizeCountryCode(null), null);
+  assert.equal(normalizeAlpha2(' co '), 'CO');
+  assert.equal(normalizeAlpha2('xx'), 'XX');
+  assert.equal(normalizeAlpha2('COL'), null);
+  assert.equal(normalizeAlpha2(''), null);
+  assert.equal(normalizeAlpha2(null), null);
 
   assert.equal(resolveCountryDecision(['CO'], 'co'), 'allow');
   assert.equal(resolveCountryDecision(new Set(['CO']), 'VE'), 'reject');

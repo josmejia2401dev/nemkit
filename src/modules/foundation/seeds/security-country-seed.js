@@ -2,9 +2,9 @@
 
 const { UniqueNumberUtil, RECORD_STATUS } = require('../internal');
 const SecurityCountry = require('../security/security-country/security-country.model');
-const { DEFAULT_ALLOWED_COUNTRIES } = require('../security/security.defaults');
-const { countryName } = require('../security/security.countries');
-const { BLOCK_STATUS } = require('../security/security.constants');
+const { DEFAULT_ALLOWED_COUNTRIES } = require('../security/security-country/security-country.defaults');
+const { countryName } = require('../security/security-country/security-country.catalog');
+const { BLOCK_STATUS } = require('../security/shared/security.constants');
 const { getLogger } = require('../context');
 
 /**

@@ -1,8 +1,8 @@
 'use strict';
 
-const { getEnv, getLogger } = require('../context');
-const { DEFAULT_ALLOWED_COUNTRIES } = require('./security.defaults');
-const { toList, toPositiveInt } = require('./security.utils');
+const { getEnv, getLogger } = require('../../context');
+const { DEFAULT_ALLOWED_COUNTRIES } = require('../security-country/security-country.defaults');
+const { toList, toPositiveInt } = require('../shared/security.utils');
 
 /**
  * Lee una variable desde el env inyectado por el proyecto y cae a process.env.
@@ -78,7 +78,7 @@ async function getEffectiveSecurityConfig(options = {}) {
 
   try {
     // Require diferido: evita cargar modelos si el proyecto no usa el panel.
-    const { SecurityCountryRepository } = require('./security-country/security-country.repository');
+    const { SecurityCountryRepository } = require('../security-country/security-country.repository');
     const countryDocs = await new SecurityCountryRepository().activeCodes();
     allowedCountries = new Set(countryDocs);
   } catch (error) {

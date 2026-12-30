@@ -1,9 +1,9 @@
 'use strict';
 
 const { success, created, paginated } = require('../../internal');
-const { blockedEmailService } = require('./blocked-email.service');
+const { blockedEmailService } = require('./blocked-emails.service');
 const { blockedEmailCreateSchema, blockedEmailUpdateSchema } = require('./blocked-emails.validator');
-const { payload } = require('../security.payload');
+const { payload } = require('../shared/security.payload');
 
 class BlockedEmailsController {
 async listBlockedEmails(req, res, next) {

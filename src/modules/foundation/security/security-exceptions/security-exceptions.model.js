@@ -5,7 +5,7 @@ const {
   EXCEPTION_KINDS,
   BLOCK_STATUS,
   BLOCK_STATUSES,
-} = require('../security.constants');
+} = require('../shared/security.constants');
 
 /**
  * Excepción de soporte: un correo, dominio, IP o rango que puede registrarse

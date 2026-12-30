@@ -1,6 +1,6 @@
 'use strict';
 
-const { resolveClientIp: resolveFromRequest, forwardedChain } = require('../../../packages/core/security/ip');
+const { resolveClientIp: resolveFromRequest, forwardedChain } = require('../../../../packages/core/security/ip');
 
 /**
  * Resuelve la IP real del cliente con el resolvedor transversal de

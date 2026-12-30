@@ -3,7 +3,7 @@
 const { HttpError, hashPassword, comparePassword, validatePassword } = require('../internal');
 const { employeesService } = require('../employees/employees.service');
 const { tokensService } = require('../tokens/tokens.service');
-const { passwordResetSecurity } = require('../security/password-reset-security');
+const { passwordResetSecurity } = require('../security/guards/password-reset-security');
 
 /**
  * Perfil del EMPLEADO autenticado: consulta y edita sus propios datos y cambia

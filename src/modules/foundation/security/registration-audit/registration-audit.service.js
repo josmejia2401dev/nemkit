@@ -2,8 +2,8 @@
 
 const { BaseService, HttpError } = require('../../internal');
 const { RegistrationAuditRepository } = require('./registration-audit.repository');
-const { blockedEmailService } = require('../blocked-emails/blocked-email.service');
-const { blockedIpService } = require('../blocked-ips/blocked-ip.service');
+const { blockedEmailService } = require('../blocked-emails/blocked-emails.service');
+const { blockedIpService } = require('../blocked-ips/blocked-ips.service');
 const {
   REGISTRATION_DECISION,
   REGISTRATION_DECISIONS,
@@ -14,8 +14,8 @@ const {
   REVIEW_STATUS,
   REVIEW_STATUSES,
   BOT_SIGNALS,
-} = require('../security.constants');
-const { emailDomain, subnetKey, resolveAuditEventType } = require('../security.utils');
+} = require('../shared/security.constants');
+const { emailDomain, subnetKey, resolveAuditEventType } = require('../shared/security.utils');
 const { remembered, invalidate, invalidatePrefix, queryHash } = require('../../runtime-cache');
 
 const MAX_BULK = 200;

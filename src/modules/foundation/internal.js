@@ -21,5 +21,5 @@ module.exports = {
   ...packages.cache,
   ...packages.helpers,
   ...packages.validators,
-  ...require('./security/password-policy'),
+  ...require('./security/password/password-policy'),
 };

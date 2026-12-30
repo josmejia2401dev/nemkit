@@ -1,8 +1,8 @@
 'use strict';
 
-const { HttpError } = require('../internal');
-const { getLogger } = require('../context');
-const { normalizeEmail } = require('./security.utils');
+const { HttpError } = require('../../internal');
+const { getLogger } = require('../../context');
+const { normalizeEmail } = require('../shared/security.utils');
 
 const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000;
 const PASSWORD_RESET_EMAIL_MAX = 3;

@@ -3,14 +3,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { resolveCountryDecision } = require('../src/modules/foundation/security/security.utils');
-const { getSecurityConfig } = require('../src/modules/foundation/security/security.config');
-const { DEFAULT_ALLOWED_COUNTRIES } = require('../src/modules/foundation/security/security.defaults');
+const { resolveCountryDecision } = require('../src/modules/foundation/security/shared/security.utils');
+const { getSecurityConfig } = require('../src/modules/foundation/security/config/security.config');
+const { DEFAULT_ALLOWED_COUNTRIES } = require('../src/modules/foundation/security/security-country/security-country.defaults');
 const {
   normalizeCountryCode,
   countryName,
   countryCatalog,
-} = require('../src/modules/foundation/security/security.countries');
+} = require('../src/modules/foundation/security/security-country/security-country.catalog');
 
 test('la lista blanca permite solo los paises configurados', () => {
   const allowed = new Set(['CO', 'MX']);
@@ -67,7 +67,7 @@ test('el catalogo no incluye codigos sin nombre', () => {
 });
 
 test('las excepciones anulan bloqueos por correo, dominio, IP y rango', async () => {
-  const { SecurityExceptionService } = require('../src/modules/foundation/security/security-exceptions/security-exception.service');
+  const { SecurityExceptionService } = require('../src/modules/foundation/security/security-exceptions/security-exceptions.service');
   const service = new SecurityExceptionService();
   service.repository.activeEntries = async () => ([
     { kind: 'domain', value: 'empresa.com' },

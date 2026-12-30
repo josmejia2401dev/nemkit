@@ -2,12 +2,12 @@
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../../internal');
 const { remembered, invalidatePrefix, queryHash } = require('../../runtime-cache');
-const { SecurityExceptionRepository } = require('./security-exception.repository');
+const { SecurityExceptionRepository } = require('./security-exceptions.repository');
 const {
   EXCEPTION_KINDS,
   BLOCK_STATUS,
   BLOCK_STATUSES,
-} = require('../security.constants');
+} = require('../shared/security.constants');
 const {
   normalizeEmail,
   normalizeDomain,
@@ -15,7 +15,7 @@ const {
   normalizeIp,
   normalizeIpBlock,
   ipMatchesCidr,
-} = require('../security.utils');
+} = require('../shared/security.utils');
 
 const CACHE_TTL_MS = 30 * 1000;
 

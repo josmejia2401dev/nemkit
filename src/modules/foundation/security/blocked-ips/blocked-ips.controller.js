@@ -1,9 +1,9 @@
 'use strict';
 
 const { success, created, paginated } = require('../../internal');
-const { blockedIpService } = require('./blocked-ip.service');
+const { blockedIpService } = require('./blocked-ips.service');
 const { blockedIpCreateSchema, blockedIpUpdateSchema } = require('./blocked-ips.validator');
-const { payload } = require('../security.payload');
+const { payload } = require('../shared/security.payload');
 
 class BlockedIpsController {
 async listBlockedIps(req, res, next) {

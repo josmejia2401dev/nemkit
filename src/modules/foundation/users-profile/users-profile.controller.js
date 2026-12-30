@@ -1,7 +1,7 @@
 'use strict';
 
 const { success } = require('../internal');
-const { resolveClientIp } = require('../security/request-context');
+const { resolveClientIp } = require('../security/shared/request-context');
 const { profileService } = require('./users-profile.service');
 const { profileSchema, passwordSchema } = require('./users-profile.validator');
 

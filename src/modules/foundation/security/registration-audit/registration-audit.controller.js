@@ -3,7 +3,7 @@
 const { success, paginated } = require('../../internal');
 const { registrationAuditService } = require('./registration-audit.service');
 const { attemptUpdateSchema, attemptBlockSchema, attemptBulkBlockSchema, attemptPurgeSchema } = require('./registration-audit.validator');
-const { payload } = require('../security.payload');
+const { payload } = require('../shared/security.payload');
 
 class RegistrationAuditController {
 async listRegistrations(req, res, next) {

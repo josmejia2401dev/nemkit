@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { configureFoundation } = require('../src/modules/foundation/context');
-const { TurnstileService } = require('../src/modules/foundation/security/turnstile.service');
+const { TurnstileService } = require('../src/modules/foundation/security/guards/turnstile.service');
 
 const warnings = [];
 

@@ -1,7 +1,7 @@
 'use strict';
 
 const { mongoose, applyPlatformSchema, RECORD_STATUS } = require('../../internal');
-const { BLOCK_STATUS, BLOCK_STATUSES } = require('../security.constants');
+const { BLOCK_STATUS, BLOCK_STATUSES } = require('../shared/security.constants');
 
 /**
  * Lista blanca de países permitidos para registrarse.

@@ -5,7 +5,7 @@ const {
   AUDIT_EVENT_TYPES,
   REGISTRATION_DECISIONS,
   REGISTRATION_REASONS,
-} = require('../security.constants');
+} = require('../shared/security.constants');
 
 /**
  * Índice geográfico por IP (un documento por IP, sin TTL).

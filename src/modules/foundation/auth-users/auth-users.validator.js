@@ -2,7 +2,7 @@
 
 const { createValidator, PATTERNS, validatePassword } = require('../internal');
 const { LEGAL_ACCEPTANCE_REQUIRED_MESSAGE } = require('../legal/legal.constants');
-const { COUNTRY_SOURCES } = require('../security/security.constants');
+const { COUNTRY_SOURCES } = require('../security/shared/security.constants');
 
 /**
  * Señales geográficas opcionales enviadas por el frontend. En registro el país

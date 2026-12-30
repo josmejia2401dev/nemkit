@@ -2,26 +2,26 @@
 
 const { mongoose, applyPlatformSchema, RECORD_STATUS } = require('../../internal');
 const {
-  BLOCK_KINDS,
+  IP_BLOCK_KINDS,
   BLOCK_STATUS,
   BLOCK_STATUSES,
   BLOCK_SOURCES,
   BLOCK_REASON,
   BLOCK_REASONS,
-} = require('../security.constants');
+} = require('../shared/security.constants');
 
-const BlockedEmailSchema = applyPlatformSchema({
-  value: { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
-  kind: { type: String, enum: BLOCK_KINDS, required: true, index: true },
+const BlockedIpSchema = applyPlatformSchema({
+  value: { type: String, required: true, trim: true, lowercase: true, maxlength: 64 },
+  kind: { type: String, enum: IP_BLOCK_KINDS, required: true, index: true },
   reason: { type: String, enum: BLOCK_REASONS, default: BLOCK_REASON.MANUAL, index: true },
   source: { type: String, enum: BLOCK_SOURCES, default: 'manual' },
+  country: { type: String, trim: true, uppercase: true, default: null, maxlength: 2 },
   status: { type: String, enum: BLOCK_STATUSES, default: BLOCK_STATUS.ACTIVE, index: true },
   notes: { type: String, trim: true, default: '', maxlength: 500 },
 });
 
-// Un mismo correo/dominio solo puede tener un bloqueo activo.
-BlockedEmailSchema.index(
-  { kind: 1, value: 1 },
+BlockedIpSchema.index(
+  { value: 1 },
   {
     unique: true,
     partialFilterExpression: {
@@ -30,10 +30,10 @@ BlockedEmailSchema.index(
     },
   },
 );
-BlockedEmailSchema.index({ status: 1, createdAt: -1 });
+BlockedIpSchema.index({ status: 1, createdAt: -1 });
 
 module.exports = mongoose.model(
-  'foundation_security_blocked_emails',
-  BlockedEmailSchema,
-  'foundation_security_blocked_emails',
+  'foundation_security_blocked_ips',
+  BlockedIpSchema,
+  'foundation_security_blocked_ips',
 );

@@ -1,7 +1,7 @@
 'use strict';
 
 const { MongoRepository } = require('../../internal');
-const GeoIp = require('./geo-ip.model');
+const GeoIp = require('./geo-ips.model');
 
 const MANUAL_DEFAULT = {
   active: false,

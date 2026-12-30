@@ -6,12 +6,12 @@ const { getEnv, getLogger, getJwtManager } = require('../context');
 const { employeesService } = require('../employees/employees.service');
 const { usersService } = require('../users/users.service');
 const { tokensService } = require('../tokens/tokens.service');
-const { blockedEmailService } = require('../security/blocked-emails/blocked-email.service');
+const { blockedEmailService } = require('../security/blocked-emails/blocked-emails.service');
 const { sendPasswordResetEmail } = require('../auth-reset/password-reset.email');
-const { blockedIpService } = require('../security/blocked-ips/blocked-ip.service');
-const { registrationSecurity } = require('../security/registration-security.service');
-const { passwordResetSecurity } = require('../security/password-reset-security');
-const { normalizeEmail, emailDomain } = require('../security/security.utils');
+const { blockedIpService } = require('../security/blocked-ips/blocked-ips.service');
+const { registrationSecurity } = require('../security/guards/registration-security.service');
+const { passwordResetSecurity } = require('../security/guards/password-reset-security');
+const { normalizeEmail, emailDomain } = require('../security/shared/security.utils');
 const { EMPLOYEE_ROLE_TO_USER_ROLES, EMPLOYEE_STATUS } = require('../foundation.constants');
 
 const MAX_LOGIN_ATTEMPTS = 5;

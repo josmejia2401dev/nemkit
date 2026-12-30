@@ -2,8 +2,8 @@
 
 const { success } = require('../../internal');
 const { registrationAuditService } = require('../registration-audit/registration-audit.service');
-const { blockedEmailService } = require('../blocked-emails/blocked-email.service');
-const { blockedIpService } = require('../blocked-ips/blocked-ip.service');
+const { blockedEmailService } = require('../blocked-emails/blocked-emails.service');
+const { blockedIpService } = require('../blocked-ips/blocked-ips.service');
 const { securityCountryService } = require('../security-country/security-country.service');
 
 class SecurityOverviewController {

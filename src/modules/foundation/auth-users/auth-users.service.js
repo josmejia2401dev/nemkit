@@ -15,11 +15,11 @@ const {
   sendVerificationEmail,
 } = require('../auth-otp/otp.service');
 const { sendPasswordResetEmail } = require('../auth-reset/password-reset.email');
-const { registrationSecurity } = require('../security/registration-security.service');
-const { passwordResetSecurity } = require('../security/password-reset-security');
-const { normalizeEmail, emailDomain } = require('../security/security.utils');
-const { blockedEmailService } = require('../security/blocked-emails/blocked-email.service');
-const { blockedIpService } = require('../security/blocked-ips/blocked-ip.service');
+const { registrationSecurity } = require('../security/guards/registration-security.service');
+const { passwordResetSecurity } = require('../security/guards/password-reset-security');
+const { normalizeEmail, emailDomain } = require('../security/shared/security.utils');
+const { blockedEmailService } = require('../security/blocked-emails/blocked-emails.service');
+const { blockedIpService } = require('../security/blocked-ips/blocked-ips.service');
 const { legalService } = require('../legal/legal.service');
 
 const MAX_LOGIN_ATTEMPTS = 5;

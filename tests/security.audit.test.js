@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 const {
   auditEventTypeFromPath,
   resolveAuditEventType,
-} = require('../src/modules/foundation/security/security.utils');
-const { attemptPurgeSchema } = require('../src/modules/foundation/security/security.validator');
+} = require('../src/modules/foundation/security/shared/security.utils');
+const { attemptPurgeSchema } = require('../src/modules/foundation/security/registration-audit/registration-audit.validator');
 const { RegistrationAuditService } = require('../src/modules/foundation/security/registration-audit/registration-audit.service');
 
 test('los intentos se clasifican como registro, login o recuperación derivando rutas históricas', () => {

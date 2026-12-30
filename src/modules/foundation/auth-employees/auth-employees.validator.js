@@ -1,7 +1,7 @@
 'use strict';
 
 const { createValidator, validatePassword } = require('../internal');
-const { COUNTRY_SOURCES } = require('../security/security.constants');
+const { COUNTRY_SOURCES } = require('../security/shared/security.constants');
 
 const telemetryFields = {
   country: {

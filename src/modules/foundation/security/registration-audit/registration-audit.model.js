@@ -10,7 +10,7 @@ const {
   REVIEW_STATUS,
   REVIEW_STATUSES,
   BOT_SIGNALS,
-} = require('../security.constants');
+} = require('../shared/security.constants');
 
 /**
  * Auditoría inmutable de cada intento de registro o inicio de sesión.

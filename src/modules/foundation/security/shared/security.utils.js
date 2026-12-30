@@ -2,7 +2,7 @@
 
 const net = require('net');
 const { DISPOSABLE_EMAIL_DOMAINS } = require('./disposable-domains');
-const { isPublicIp } = require('../../../packages/core/security/ip');
+const { isPublicIp } = require('../../../../packages/core/security/ip');
 const { AUDIT_EVENT, AUDIT_EVENT_TYPES } = require('./security.constants');
 
 const DISPOSABLE_SET = new Set(DISPOSABLE_EMAIL_DOMAINS);
@@ -178,7 +178,7 @@ function resolveAuditEventType(eventType, requestPath) {
 }
 
 /** Normaliza un código ISO 3166-1 alpha-2 a mayúsculas; inválido -> null. */
-function normalizeCountryCode(value) {
+function normalizeAlpha2(value) {
   if (typeof value !== 'string') return null;
   const code = value.trim().toUpperCase();
   return /^[A-Z]{2}$/.test(code) ? code : null;
@@ -237,7 +237,7 @@ function resolveCountryDecision(allowedCountries, country) {
 
 module.exports = {
   DISPOSABLE_EMAIL_DOMAINS,
-  normalizeCountryCode,
+  normalizeAlpha2,
   resolveCountryDecision,
   normalizeEmail,
   emailDomain,

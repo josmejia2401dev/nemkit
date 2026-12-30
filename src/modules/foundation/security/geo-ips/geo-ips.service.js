@@ -2,13 +2,13 @@
 
 const { BaseService, HttpError } = require('../../internal');
 const { getLogger } = require('../../context');
-const { GeoIpRepository } = require('./geo-ip.repository');
+const { GeoIpRepository } = require('./geo-ips.repository');
 const {
   COUNTRY_SOURCES,
   AUDIT_EVENT_TYPES,
   REGISTRATION_DECISIONS,
-} = require('../security.constants');
-const { normalizeCountryCode, truncate } = require('../security.utils');
+} = require('../shared/security.constants');
+const { normalizeAlpha2, truncate } = require('../shared/security.utils');
 
 const EVENT_FIELDS = ['registration', 'login', 'password_reset'];
 const DECISION_FIELDS = ['allowed', 'rejected', 'blocked'];
@@ -30,7 +30,7 @@ class GeoIpService extends BaseService {
       return await this.repository.recordEvent({
         ip,
         subnet: attempt.subnet ? truncate(attempt.subnet, 80) : null,
-        country: normalizeCountryCode(attempt.country),
+        country: normalizeAlpha2(attempt.country),
         countrySource: attempt.countrySource ? truncate(attempt.countrySource, 32) : null,
         region: attempt.region ? truncate(attempt.region, 120) : null,
         locale: attempt.locale ? truncate(attempt.locale, 35) : null,
@@ -54,7 +54,7 @@ class GeoIpService extends BaseService {
   #buildFilter(query = {}) {
     const filter = {};
     if (query.country !== undefined && query.country !== '') {
-      const country = normalizeCountryCode(String(query.country));
+      const country = normalizeAlpha2(String(query.country));
       if (!country) throw HttpError.badRequest('country must be an ISO-3166 alpha-2 code');
       filter.country = country;
     }

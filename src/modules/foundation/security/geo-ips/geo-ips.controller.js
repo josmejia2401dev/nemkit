@@ -1,8 +1,8 @@
 'use strict';
 
 const { success, paginated } = require('../../internal');
-const { geoIpService } = require('./geo-ip.service');
-const { listGeoIpsSchema } = require('./geo-ip.validator');
+const { geoIpService } = require('./geo-ips.service');
+const { listGeoIpsSchema } = require('./geo-ips.validator');
 
 function query(req, res) {
   const result = listGeoIpsSchema.check(req.query ?? {}, req);

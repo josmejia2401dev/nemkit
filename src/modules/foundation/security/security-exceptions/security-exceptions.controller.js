@@ -1,9 +1,9 @@
 'use strict';
 
 const { success, created, paginated } = require('../../internal');
-const { securityExceptionService } = require('./security-exception.service');
+const { securityExceptionService } = require('./security-exceptions.service');
 const { exceptionCreateSchema, exceptionUpdateSchema } = require('./security-exceptions.validator');
-const { payload } = require('../security.payload');
+const { payload } = require('../shared/security.payload');
 
 class SecurityExceptionsController {
 async listExceptions(req, res, next) {

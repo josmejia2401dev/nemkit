@@ -3,7 +3,7 @@
 const { success, created, paginated } = require('../../internal');
 const { securityCountryService } = require('./security-country.service');
 const { countryCreateSchema, countryUpdateSchema, countryBulkSchema } = require('./security-country.validator');
-const { payload } = require('../security.payload');
+const { payload } = require('../shared/security.payload');
 
 class SecurityCountryController {
 async listCountries(req, res, next) {

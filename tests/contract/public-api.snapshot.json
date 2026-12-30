@@ -39,6 +39,7 @@
     "RedisCache": "function",
     "RequestContext": "function",
     "STATUS": "object",
+    "SeedRunner": "function",
     "Seeder": "function",
     "StorageEngine": "function",
     "StorageHandler": "function",
@@ -72,6 +73,7 @@
     "createRequestLogger": "function",
     "createRequestTimeoutMiddleware": "function",
     "createResilientRedisCache": "function",
+    "createSeedRunner": "function",
     "createSeeder": "function",
     "createServer": "function",
     "createStorageHandler": "function",
@@ -119,6 +121,7 @@
     "resolveDefaultQueryTimeoutMs": "function",
     "resolveRetryBudget": "function",
     "roundMoney": "function",
+    "runSeedCli": "function",
     "serveFile": "function",
     "sha256": "function",
     "sleep": "function",
@@ -243,8 +246,11 @@
       "createQueue"
     ],
     "seeds": [
+      "SeedRunner",
       "Seeder",
-      "createSeeder"
+      "createSeedRunner",
+      "createSeeder",
+      "runSeedCli"
     ],
     "events": [
       "EventBus",

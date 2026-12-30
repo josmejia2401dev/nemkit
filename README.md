@@ -219,6 +219,8 @@ emailQueue.on('dead', (job) => logger.error('Dead', { jobId: job.id }));
 
 ### seeds
 
+**Primitiva `Seeder`** (upsert idempotente por `matchKey`, JSON, dry-run):
+
 ```js
 const { createSeeder } = require('nemkit');
 
@@ -239,6 +241,72 @@ await seeder.runFromFile(CatalogModel, './seeds/catalogs.json', { matchKey: 'cod
 // Dry run (simula sin ejecutar)
 await seeder.run(RoleModel, data, { dryRun: true });
 ```
+
+**Orquestador estándar `SeedRunner` + CLI** (sin tabla de tracking; cada paso
+debe ser idempotente):
+
+```js
+// src/seeds/index.js
+'use strict';
+
+const { createSeedRunner, runSeedCli } = require('nemkit');
+const { foundation } = require('../config/foundation');
+const logger = require('../config/logger');
+
+const runner = createSeedRunner({ foundation, logger });
+runner.register(foundation.seedSteps); // foundation.admin, foundation.security-countries
+runner.register(require('./steps'));   // pasos propios del proyecto en orden
+
+runSeedCli(runner);
+```
+
+Layout recomendado por proyecto:
+
+```text
+src/seeds/
+├── index.js
+├── steps/
+│   ├── 20-catalogs.js
+│   └── 90-demo.js
+└── data/
+    └── catalogs.json
+```
+
+Un paso estándar:
+
+```js
+module.exports = {
+  key: 'catalogs',
+  order: 20,
+  phase: 'base',
+  environments: ['development', 'test', 'production'],
+  description: 'Catálogos iniciales',
+  async run(ctx) {
+    // ctx: foundation, models, services, seeder, logger, environment, dryRun, force, step
+    return ctx.seeder.runFromFile(
+      ctx.models.Catalog,
+      require.resolve('../data/catalogs.json'),
+      { matchKey: 'code', dryRun: ctx.dryRun },
+    );
+  },
+};
+```
+
+CLI (`"seed": "node src/seeds/index.js"`):
+
+```bash
+npm run seed                         # respeta environments/fases
+npm run seed -- --dry-run
+npm run seed -- --only=catalogs,plans
+npm run seed -- --skip=demo --phase=base
+npm run seed -- --env=production --allow-production
+npm run seed -- --json --no-fail-fast
+```
+
+- `production` queda bloqueado salvo `--allow-production`/`allowProduction: true`.
+- `runner.run()` devuelve resumen por paso (`key`, `status`, `durationMs`, `result`).
+- `foundation.seedSteps` expone los seeds base (`foundation.admin`,
+  `foundation.security-countries`) para registrar sin duplicar lógica.
 
 ### logs
 

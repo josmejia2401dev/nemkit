@@ -1,7 +1,7 @@
 'use strict';
 
-const { HttpError, RequestContext } = require('../../internal');
-const { getLogger } = require('../../context');
+const { HttpError, RequestContext, metricsRegistry } = require('../../internal');
+const { logEvent } = require('../../event-log');
 const { getEffectiveSecurityConfig } = require('../config/security.config');
 const { blockedEmailService } = require('../blocked-emails/blocked-emails.service');
 const { blockedIpService } = require('../blocked-ips/blocked-ips.service');
@@ -132,6 +132,20 @@ class RegistrationSecurityService {
 
       return attempt;
     } catch (error) {
+      const reason = error?.code ?? REGISTRATION_REASON.REGISTRATION_FAILED;
+      logEvent('warn', 'security.request.rejected', {
+        eventType: attempt.eventType,
+        requestPath: attempt.requestPath,
+        reason,
+        errorCode: error?.code ?? null,
+        reasonDetail: truncate(error?.reasonDetail ?? error?.message ?? '', 200),
+        ip: attempt.ip,
+        emailDomain: attempt.emailDomain,
+        country: attempt.country,
+        captchaError: attempt.captchaError,
+        skipAudit: error?.skipAudit === true,
+      });
+      metricsRegistry.counter('security_rejections_total', { reason, eventType: attempt.eventType });
       if (!error.skipAudit) {
         await this.#audit(attempt, {
           decision: REGISTRATION_DECISION.REJECTED,
@@ -245,9 +259,7 @@ class RegistrationSecurityService {
         signals: this.#signals(attempt, result),
       });
     } catch (error) {
-      try {
-        getLogger().warn('Registration audit could not be stored', { error: error?.message });
-      } catch { /* logger no disponible */ }
+      logEvent('warn', 'security.audit.store_failed', { error: error?.message });
     }
     await geoIpService.record(attempt, result);
   }

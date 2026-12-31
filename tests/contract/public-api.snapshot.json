@@ -67,6 +67,7 @@
     "createFoundation": "function",
     "createLogger": "function",
     "createMemoryCache": "function",
+    "createMetricsRegistry": "function",
     "createQueue": "function",
     "createRateLimiter": "function",
     "createRedisCache": "function",
@@ -104,6 +105,7 @@
     "isTrustedProxy": "function",
     "jwt": "object",
     "loadEnv": "function",
+    "metricsRegistry": "object",
     "modules": "object",
     "mongoose": "object",
     "noContent": "function",
@@ -189,7 +191,9 @@
     ],
     "observability": [
       "RequestContext",
-      "createRequestLogger"
+      "createMetricsRegistry",
+      "createRequestLogger",
+      "metricsRegistry"
     ],
     "logs": [
       "LOG_LEVELS",

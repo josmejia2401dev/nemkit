@@ -1,6 +1,6 @@
 'use strict';
 
-const { getLogger } = require('../../context');
+const { logEvent } = require('../../event-log');
 
 /**
  * Efectos colaterales de un bloqueo de correo/dominio sobre cuentas existentes:
@@ -25,13 +25,12 @@ class AccountBlockService {
         sessionsRevoked += Number(result?.deletedCount ?? 0);
       } catch (error) {
         // El bloqueo debe prevalecer aunque falle la revocación de un token.
-        try {
-          getLogger().warn('Session revocation after block failed', {
-            accountId: account.id,
-            type: account.type,
-            error: error?.message,
-          });
-        } catch { /* logger no disponible */ }
+        logEvent('warn', 'security.session_revocation.failed', {
+          accountId: account.id,
+          actorType: account.type,
+          reason: 'block_session_revocation_failed',
+          error: error?.message,
+        });
       }
     }
 

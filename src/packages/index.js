@@ -37,7 +37,7 @@ const {
 const { createAuthMiddleware, extractBearerToken } = require('./http/middlewares/auth-middleware');
 const { createCorsMiddleware } = require('./http/middlewares/cors');
 const { RateLimiter, createRateLimiter } = require('./http/middlewares/rate-limiter');
-const { RequestContext } = require('./core/observability');
+const { RequestContext, metricsRegistry, createMetricsRegistry } = require('./core/observability');
 const { createRequestLogger } = require('./http/middlewares/request-logger');
 const { createRequestTimeoutMiddleware } = require('./http/middlewares/request-timeout');
 const { createDbResilienceMiddleware } = require('./http/middlewares/db-resilience');
@@ -89,6 +89,8 @@ const security = {
 const observability = {
   RequestContext,
   createRequestLogger,
+  metricsRegistry,
+  createMetricsRegistry,
 };
 
 const resilienceGroup = {

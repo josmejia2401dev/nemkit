@@ -23,7 +23,12 @@ const extractBearerToken = (req) => {
 // RESPONSE HELPER
 // ═══════════════════════════════════════════════════════
 
-const authError = (res, statusCode, message, requestId) => {
+const authError = (res, statusCode, message, requestId, codes = {}) => {
+  if (res.locals) {
+    res.locals.errorCode = codes.errorCode ?? null;
+    res.locals.reason = codes.reason ?? null;
+    res.locals.errorType = 'Auth Error';
+  }
   return res.status(statusCode).json({
     success: false,
     error: 'Auth Error',
@@ -49,12 +54,20 @@ const createAuthMiddleware = ({ jwtManager, isBlacklisted, logger }) => {
   return async (req, res, next) => {
     const requestId = req.requestId ?? null;
     const log = logger?.child?.({ requestId }) ?? null;
+    const emit = (level, event, meta = {}) => {
+      if (!log) return;
+      if (typeof log.event === 'function') log.event(level, event, meta);
+      else log[level]?.(event, { event, ...meta });
+    };
 
     try {
       // 1. Extraer token
       const token = extractBearerToken(req);
       if (!token) {
-        return authError(res, 401, 'Access token required', requestId);
+        emit('warn', 'auth.token.failed', { requestId, reason: 'missing_token', errorCode: 'AUTH_TOKEN_MISSING' });
+        return authError(res, 401, 'Access token required', requestId, {
+          errorCode: 'AUTH_TOKEN_MISSING', reason: 'missing_token',
+        });
       }
 
       // 2. Verificar firma y expiración
@@ -63,24 +76,33 @@ const createAuthMiddleware = ({ jwtManager, isBlacklisted, logger }) => {
         payload = jwtManager.verifyAccessToken(token);
       } catch (err) {
         if (err.name === 'TokenExpiredError') {
-          log?.warn?.('Token expired', { error: err.message });
-          return authError(res, 401, 'Token expired', requestId);
+          emit('warn', 'auth.token.failed', { requestId, reason: 'expired_token', errorCode: 'TOKEN_EXPIRED' });
+          return authError(res, 401, 'Token expired', requestId, {
+            errorCode: 'TOKEN_EXPIRED', reason: 'expired_token',
+          });
         }
-        log?.warn?.('Invalid token', { error: err.message });
-        return authError(res, 401, 'Invalid token', requestId);
+        emit('warn', 'auth.token.failed', { requestId, reason: 'invalid_token', errorCode: 'INVALID_TOKEN' });
+        return authError(res, 401, 'Invalid token', requestId, {
+          errorCode: 'INVALID_TOKEN', reason: 'invalid_token',
+        });
       }
 
       // 3. Verificar JTI
       if (!payload.jti) {
-        return authError(res, 401, 'Invalid token (missing jti)', requestId);
+        emit('warn', 'auth.token.failed', { requestId, reason: 'missing_jti', errorCode: 'INVALID_TOKEN' });
+        return authError(res, 401, 'Invalid token (missing jti)', requestId, {
+          errorCode: 'INVALID_TOKEN', reason: 'missing_jti',
+        });
       }
 
       // 4. Blacklist check
       if (isBlacklisted) {
         const revoked = await isBlacklisted(payload.jti);
         if (revoked) {
-          log?.warn?.('Token revoked', { jti: payload.jti, userId: payload.id });
-          return authError(res, 401, 'Token revoked', requestId);
+          emit('warn', 'auth.token.failed', { requestId, reason: 'revoked_token', errorCode: 'TOKEN_REVOKED' });
+          return authError(res, 401, 'Token revoked', requestId, {
+            errorCode: 'TOKEN_REVOKED', reason: 'revoked_token',
+          });
         }
       }
 
@@ -101,12 +123,23 @@ const createAuthMiddleware = ({ jwtManager, isBlacklisted, logger }) => {
 
       // 6. Propagar a RequestContext
       RequestContext.setUserId(req.user.id);
+      const actorType = req.user.type === 'employee'
+        ? 'employee'
+        : (req.user.roles ?? []).includes('SUPERADMIN') ? 'superadmin' : 'company';
+      RequestContext.setActor({
+        type: actorType,
+        id: payload.id,
+        companyId: payload.userId ?? (actorType === 'company' ? payload.id : null),
+        employeeId: payload.employeeId ?? (actorType === 'employee' ? payload.id : null),
+      });
       if (req.user.tenantId != null) RequestContext.setTenantId(req.user.tenantId);
 
       return next();
     } catch (err) {
-      log?.error?.('Unexpected auth error', { error: err.message });
-      return authError(res, 500, 'Internal authentication error', requestId);
+      emit('error', 'auth.token.failed', { requestId, reason: 'internal_error', error: err.message });
+      return authError(res, 500, 'Internal authentication error', requestId, {
+        errorCode: 'AUTH_ERROR', reason: 'internal_error',
+      });
     }
   };
 };

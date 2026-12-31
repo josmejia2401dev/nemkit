@@ -78,7 +78,7 @@ test('Turnstile falla cerrado ante red inalcanzable y timeout', async () => {
   const unreachable = await unreachableService.verify({ secret: 'secret', token: 'token' });
   assert.equal(unreachable.success, false);
   assert.equal(unreachable.errorCode, 'unreachable');
-  assert.equal(warnings.at(-1)[0], 'Turnstile verification failed');
+  assert.equal(warnings.at(-1)[0], 'security.turnstile.failed');
 
   const timeoutService = new TurnstileService({
     verifyUrl: 'https://turnstile.test/siteverify',
@@ -93,7 +93,7 @@ test('Turnstile falla cerrado ante red inalcanzable y timeout', async () => {
   const timeout = await timeoutService.verify({ secret: 'secret', token: 'token', timeoutMs: 5 });
   assert.equal(timeout.success, false);
   assert.equal(timeout.errorCode, 'timeout');
-  assert.equal(warnings.at(-1)[0], 'Turnstile verification failed');
+  assert.equal(warnings.at(-1)[0], 'security.turnstile.failed');
 });
 
 test('Turnstile lee TURNSTILE_VERIFY_URL del env en cada verificación', async () => {

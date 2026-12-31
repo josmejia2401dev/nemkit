@@ -2,7 +2,7 @@
 const { escapeRegex } = require('../../query.utils');
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../../internal');
-const { getLogger } = require('../../context');
+const { logEvent } = require('../../event-log');
 const { remembered, invalidate, invalidatePrefix, queryHash } = require('../../runtime-cache');
 const { BlockedEmailRepository } = require('./blocked-emails.repository');
 const { DISPOSABLE_EMAIL_DOMAINS } = require('../shared/disposable-domains');
@@ -121,9 +121,7 @@ class BlockedEmailService extends BaseService {
     if (!seedPromise) {
       seedPromise = this.repository.seedDisposable(DISPOSABLE_EMAIL_DOMAINS).catch((error) => {
         // La semilla no debe romper el registro: la lista estática sigue activa.
-        try {
-          getLogger().warn('Disposable email seed failed', { error: error?.message });
-        } catch { /* logger no disponible */ }
+        logEvent('warn', 'security.blocked_emails.seed_failed', { error: error?.message });
         return 0;
       });
     }
@@ -187,9 +185,7 @@ class BlockedEmailService extends BaseService {
         value: entry.value,
       });
     } catch (error) {
-      try {
-        getLogger().warn('Account session revocation failed', { error: error?.message });
-      } catch { /* logger no disponible */ }
+      logEvent('warn', 'security.blocked_emails.revocation_failed', { error: error?.message });
     }
   }
 

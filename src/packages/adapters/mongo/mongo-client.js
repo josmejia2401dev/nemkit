@@ -71,29 +71,29 @@ class MongoClient {
       ...options,
     };
 
-    this.#logger = options.logger?.child?.({ module: 'mongo' }) ?? console;
+    this.#logger = options.logger?.child?.({ module: 'mongo' }) ?? null;
     this.#registerEvents();
   }
 
   #registerEvents() {
     mongoose.connection.on('connected', () => {
       this.#ready = true;
-      this.#log('info', 'MongoDB connected');
+      this.#log('info', 'db.mongo.connected');
     });
 
     mongoose.connection.on('reconnected', () => {
       this.#ready = true;
-      this.#log('info', 'MongoDB reconnected');
+      this.#log('info', 'db.mongo.reconnected');
     });
 
     mongoose.connection.on('error', (err) => {
       this.#ready = false;
-      this.#log('error', 'MongoDB error', { error: err.message });
+      this.#log('error', 'db.mongo.error', { error: err.message });
     });
 
     mongoose.connection.on('disconnected', () => {
       this.#ready = false;
-      this.#log('warn', 'MongoDB disconnected');
+      this.#log('warn', 'db.mongo.disconnected');
     });
   }
 
@@ -143,11 +143,11 @@ class MongoClient {
     try {
       await mongoose.connect(uri, this.#connectionOptions(deadlineAt));
       this.#ready = true;
-      this.#log('info', 'MongoDB ready');
+      this.#log('info', 'db.mongo.ready');
       return true;
     } catch (err) {
       this.#ready = false;
-      this.#log('error', 'Connection attempt failed', { error: err.message });
+      this.#log('error', 'db.mongo.connect.failed', { error: err.message });
       throw err;
     }
   }
@@ -162,7 +162,8 @@ class MongoClient {
       minRemainingMs: this.#opts.retryMinRemainingMs,
       maxAttempts: this.#opts.maxRetries,
       onRetry: ({ error, attempt, delayMs, elapsedMs, remainingMs }) => {
-        this.#log('warn', `MongoDB connection failed; retrying in ${delayMs}ms`, {
+        this.#log('warn', 'db.mongo.connect.retry', {
+          delayMs,
           attempt,
           error: error?.message,
           elapsedMs,
@@ -180,7 +181,7 @@ class MongoClient {
     if (this.isReady()) return true;
     return withDbRetry(async ({ attempt, deadlineAt }) => {
       if (this.isReady()) return true;
-      this.#log('info', `Connecting to MongoDB (attempt ${attempt})...`);
+      this.#log('info', 'db.mongo.connect.attempt', { attempt });
       return this.#openOnce(deadlineAt);
     }, {
       ...this.#retryOptions(options),
@@ -214,7 +215,7 @@ class MongoClient {
         if (this.isReady()) return true;
       }
 
-      this.#log('info', `Reconnecting to MongoDB (attempt ${attempt})...`);
+      this.#log('info', 'db.mongo.reconnect.attempt', { attempt });
       await this.#openOnce(deadlineAt);
       if (!this.isReady()) throw new DbNotReadyError();
       return true;
@@ -236,7 +237,7 @@ class MongoClient {
   async close() {
     await mongoose.connection.close();
     this.#ready = false;
-    this.#log('info', 'MongoDB connection closed');
+    this.#log('info', 'db.mongo.closed');
   }
 
   isReady() {
@@ -251,8 +252,13 @@ class MongoClient {
     return { connected: true, readyState: 'connected' };
   }
 
-  #log(level, msg, meta = {}) {
-    this.#logger?.[level]?.(msg, meta) ?? console[level === 'error' ? 'error' : 'log'](`[Mongo] ${msg}`);
+  #log(level, event, meta = {}) {
+    if (!this.#logger) return;
+    if (typeof this.#logger.event === 'function') {
+      this.#logger.event(level, event, meta);
+    } else {
+      this.#logger[level]?.(event, { event, ...meta });
+    }
   }
 }
 

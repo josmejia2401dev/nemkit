@@ -1,5 +1,7 @@
 'use strict';
 
+const { metricsRegistry } = require('../../core/observability/metrics');
+
 /**
  * @module security/rate-limiter
  *
@@ -26,6 +28,7 @@ class RateLimiter {
   #message;
   #skipPaths;
   #keyFn;
+  #logger;
   #cleanupTimer = null;
 
   /**
@@ -42,6 +45,7 @@ class RateLimiter {
     this.#max = options.max ?? 100;
     this.#skipPaths = new Set(options.skipPaths ?? []);
     this.#keyFn = options.keyFn ?? ((req) => req.ip);
+    this.#logger = options.logger ?? null;
     this.#message = options.message ?? {
       success: false,
       error: 'Too Many Requests',
@@ -97,6 +101,23 @@ class RateLimiter {
       // Excedió el límite
       if (count >= this.#max) {
         res.setHeader('Retry-After', resetSeconds);
+        res.locals.errorCode = 'RATE_LIMITED';
+        res.locals.reason = 'rate_limited';
+        metricsRegistry.counter('rate_limit_exceeded_total', { bucket: 'http' });
+        const meta = {
+          requestId: req.requestId ?? null,
+          method: req.method,
+          route: `${req.method} ${String(req.originalUrl ?? req.path ?? '').split('?')[0]}`,
+          ip: req.ip ?? null,
+          limit: this.#max,
+          windowMs: this.#windowMs,
+          retryAfterSeconds: resetSeconds,
+        };
+        if (typeof this.#logger?.event === 'function') {
+          this.#logger.event('warn', 'security.rate_limit.exceeded', meta);
+        } else {
+          this.#logger?.warn?.('security.rate_limit.exceeded', { event: 'security.rate_limit.exceeded', ...meta });
+        }
         return res.status(429).json(this.#message);
       }
 

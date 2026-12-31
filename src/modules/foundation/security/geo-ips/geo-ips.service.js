@@ -2,7 +2,7 @@
 const { escapeRegex } = require('../../query.utils');
 
 const { BaseService, HttpError } = require('../../internal');
-const { getLogger } = require('../../context');
+const { logEvent } = require('../../event-log');
 const { GeoIpRepository } = require('./geo-ips.repository');
 const {
   COUNTRY_SOURCES,
@@ -42,12 +42,10 @@ class GeoIpService extends BaseService {
         requestId: attempt.requestId ? truncate(attempt.requestId, 128) : null,
       });
     } catch (error) {
-      try {
-        getLogger().warn('Geo IP index could not be updated', {
-          error: error?.message,
-          eventType: attempt.eventType ?? null,
-        });
-      } catch { /* logger no disponible */ }
+      logEvent('warn', 'security.geo_ip.record_failed', {
+        error: error?.message,
+        eventType: attempt.eventType ?? null,
+      });
       return null;
     }
   }

@@ -8,6 +8,7 @@ function requireSuperAdmin(req, _res, next) {
   }
 
   RequestContext.setUserId(req.user.id);
+  RequestContext.setActor({ type: 'superadmin', id: req.user.id, companyId: null, employeeId: null });
   return next();
 }
 

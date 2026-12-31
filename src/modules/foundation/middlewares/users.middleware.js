@@ -20,6 +20,7 @@ async function scopeCompany(req) {
   req.user.employeeId = null;
   req.user.businessType = account.businessType ?? 'retail';
   RequestContext.setUserId(actorId);
+  RequestContext.setActor({ type: 'company', id: actorId, companyId: userId, employeeId: null });
   RequestContext.set('scopeUserId', userId);
 }
 
@@ -39,6 +40,7 @@ async function requireCompany(req, _res, next) {
 async function requireCompanyOrSuperAdmin(req, _res, next) {
   if (req.user?.employeeId == null && (req.user?.roles ?? []).includes('SUPERADMIN')) {
     RequestContext.setUserId(req.user.id);
+    RequestContext.setActor({ type: 'superadmin', id: req.user.id, companyId: null, employeeId: null });
     return next();
   }
 

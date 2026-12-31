@@ -26,6 +26,14 @@ const LOG_LEVELS = Object.freeze({
   trace: 6,
 });
 
+const DEFAULT_REDACT_KEYS = Object.freeze([
+  'password', 'currentpassword', 'newpassword', 'passwordhash',
+  'token', 'accesstoken', 'refreshtoken', 'resettoken',
+  'authorization', 'cookie', 'set-cookie', 'x-csrf-token', 'x-internal-token',
+  'csrftoken', 'otp', 'otpcode', 'verificationcode', 'secret',
+  'apikey', 'p256dh', 'privatekey', 'passphrase',
+]);
+
 const COLORS = Object.freeze({
   fatal: '\x1b[41m\x1b[37m',
   error: '\x1b[31m',
@@ -51,6 +59,10 @@ class Logger {
   #currentFileDate = null;
   #rotateEnabled;
   #contextProvider;
+  #redact;
+  #redactKeys;
+  #maxStringLength;
+  #maxDepth;
 
   /**
    * @param {Object} [options]
@@ -77,6 +89,10 @@ class Logger {
     this.#maxFiles = options.maxFiles ?? 30;
     this.#rotateEnabled = options.fileEnabled !== false;
     this.#contextProvider = typeof options.contextProvider === 'function' ? options.contextProvider : null;
+    this.#redact = options.redact !== false;
+    this.#redactKeys = new Set((options.redactKeys ?? DEFAULT_REDACT_KEYS).map((key) => String(key).toLowerCase()));
+    this.#maxStringLength = options.maxStringLength ?? 2000;
+    this.#maxDepth = options.maxDepth ?? 6;
 
     this.#transports = [];
 
@@ -133,6 +149,12 @@ class Logger {
   debug(message, meta = {}) { this.#log('debug', message, meta); }
   trace(message, meta = {}) { this.#log('trace', message, meta); }
 
+  /** Evento estructurado con nombre estable (`dominio.entidad.accion`). */
+  event(level, eventName, meta = {}) {
+    const safeLevel = LOG_LEVELS[level] === undefined ? 'info' : level;
+    this.#log(safeLevel, eventName, { ...meta, event: eventName });
+  }
+
   child(childMeta = {}) {
     const parent = this;
     const merged = { ...this.#defaultMeta, ...childMeta };
@@ -144,6 +166,11 @@ class Logger {
       http: (msg, meta = {}) => parent.#log('http', msg, { ...merged, ...meta }),
       debug: (msg, meta = {}) => parent.#log('debug', msg, { ...merged, ...meta }),
       trace: (msg, meta = {}) => parent.#log('trace', msg, { ...merged, ...meta }),
+      event: (level, eventName, meta = {}) => parent.#log(
+        LOG_LEVELS[level] === undefined ? 'info' : level,
+        eventName,
+        { ...merged, ...meta, event: eventName },
+      ),
       child: (extraMeta) => parent.child({ ...merged, ...extraMeta }),
     };
   }
@@ -180,19 +207,66 @@ class Logger {
       ...meta,
     };
 
-    // Correlación automática: adjunta requestId/userId del contexto de la
-    // solicitud actual si el log no los trae ya de forma explícita.
-    if (context.requestId != null && entry.requestId == null) entry.requestId = context.requestId;
-    if (context.userId != null && entry.userId == null) entry.userId = context.userId;
+    // Correlación automática con el contexto de la solicitud actual.
+    for (const [key, value] of Object.entries(context)) {
+      if (value != null && entry[key] == null) entry[key] = value;
+    }
 
     if (meta.error instanceof Error) {
       entry.error = meta.error.message;
       entry.stack = meta.error.stack;
     }
 
+    const safeEntry = this.#redact ? this.#sanitizeEntry(entry) : entry;
     for (const transport of this.#transports) {
-      try { transport(entry); } catch { /* transports must never break */ }
+      try { transport(safeEntry); } catch { /* transports must never break */ }
     }
+  }
+
+  #sanitizeEntry(entry) {
+    const result = {};
+    for (const [key, value] of Object.entries(entry)) {
+      if (this.#redactKeys.has(key.toLowerCase())) {
+        result[key] = '[REDACTED]';
+      } else {
+        result[key] = this.#sanitizeValue(value, 0, new WeakSet());
+      }
+    }
+    return result;
+  }
+
+  #sanitizeValue(value, depth, seen) {
+    if (value === null || value === undefined) return value;
+    if (typeof value === 'string') {
+      return value.length > this.#maxStringLength
+        ? `${value.slice(0, this.#maxStringLength)}…[truncated]`
+        : value;
+    }
+    if (typeof value !== 'object') return value;
+    if (value instanceof Date) return value;
+    if (Buffer.isBuffer(value)) return `[Buffer ${value.length} bytes]`;
+    if (depth >= this.#maxDepth) return '[MaxDepth]';
+    if (seen.has(value)) return '[Circular]';
+    seen.add(value);
+    if (Array.isArray(value)) {
+      return value.slice(0, 100).map((item) => this.#sanitizeValue(item, depth + 1, seen));
+    }
+    if (value instanceof Error) {
+      return {
+        name: value.name,
+        message: this.#sanitizeValue(value.message, depth + 1, seen),
+        stack: this.#sanitizeValue(value.stack, depth + 1, seen),
+      };
+    }
+    const result = {};
+    for (const [key, nested] of Object.entries(value)) {
+      if (this.#redactKeys.has(key.toLowerCase())) {
+        result[key] = '[REDACTED]';
+      } else {
+        result[key] = this.#sanitizeValue(nested, depth + 1, seen);
+      }
+    }
+    return result;
   }
 
   #writeConsole(entry) {

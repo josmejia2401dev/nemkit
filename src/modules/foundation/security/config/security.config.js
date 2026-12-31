@@ -1,6 +1,7 @@
 'use strict';
 
-const { getEnv, getLogger } = require('../../context');
+const { getEnv } = require('../../context');
+const { logEvent } = require('../../event-log');
 const { DEFAULT_ALLOWED_COUNTRIES } = require('../security-country/security-country.defaults');
 const { toList, toPositiveInt } = require('../shared/security.utils');
 
@@ -85,11 +86,9 @@ async function getEffectiveSecurityConfig(options = {}) {
     failure = true;
     if (now - warnedConfigFailureAt > 5 * 60 * 1000) {
       warnedConfigFailureAt = now;
-      try {
-        getLogger().warn('Allowed countries could not be loaded; using defaults', {
-          error: error?.message,
-        });
-      } catch { /* logger no disponible */ }
+      logEvent('warn', 'security.config.countries_load_failed', {
+        error: error?.message,
+      });
     }
   }
 

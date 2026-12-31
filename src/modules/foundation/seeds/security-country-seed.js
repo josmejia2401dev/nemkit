@@ -5,7 +5,7 @@ const SecurityCountry = require('../security/security-country/security-country.m
 const { DEFAULT_ALLOWED_COUNTRIES } = require('../security/security-country/security-country.defaults');
 const { countryName } = require('../security/security-country/security-country.catalog');
 const { BLOCK_STATUS } = require('../security/shared/security.constants');
-const { getLogger } = require('../context');
+const { logEvent } = require('../event-log');
 
 /**
  * Siembra la lista blanca por defecto la primera vez que arranca una base.
@@ -37,9 +37,10 @@ async function seedSecurityCountries() {
     throw error;
   }
 
-  getLogger().info(
-    `Default allowed countries seeded: ${DEFAULT_ALLOWED_COUNTRIES.join(', ')}`,
-  );
+  logEvent('info', 'seeds.security_countries.seeded', {
+    count: documents.length,
+    countries: DEFAULT_ALLOWED_COUNTRIES,
+  });
   return documents.length;
 }
 

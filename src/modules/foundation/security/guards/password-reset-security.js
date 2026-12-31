@@ -1,7 +1,7 @@
 'use strict';
 
-const { HttpError } = require('../../internal');
-const { getLogger } = require('../../context');
+const { HttpError, metricsRegistry } = require('../../internal');
+const { logEvent } = require('../../event-log');
 const { normalizeEmail } = require('../shared/security.utils');
 
 const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000;
@@ -14,20 +14,8 @@ function reject(statusCode, message, code, extra = {}) {
   return error;
 }
 
-function safeLogger() {
-  try {
-    return getLogger();
-  } catch {
-    return null;
-  }
-}
-
-function log(level, message, meta) {
-  const logger = safeLogger();
-  if (!logger || typeof logger[level] !== 'function') return;
-  try {
-    logger[level](message, meta);
-  } catch { /* logger no disponible */ }
+function log(level, event, meta) {
+  logEvent(level, event, meta);
 }
 
 /**
@@ -156,10 +144,12 @@ class PasswordResetSecurityService {
         eventType,
       });
     } catch (error) {
-      log('warn', 'Password reset security rejected', {
+      log('warn', 'security.request.rejected', {
         ...logMeta,
-        code: error?.code ?? null,
+        reason: error?.code ?? 'password_reset_rejected',
+        errorCode: error?.code ?? null,
       });
+      metricsRegistry.counter('security_rejections_total', { reason: error?.code ?? 'password_reset_rejected', eventType });
       throw error;
     }
 
@@ -169,11 +159,16 @@ class PasswordResetSecurityService {
         const retryAfterSeconds = Math.max(1, Math.ceil(emailResult.retryAfterMs / 1000));
         const error = reject(429, 'Too many requests', 'TOO_MANY_REQUESTS', { retryAfterSeconds });
         await security.recordFailedPasswordReset(attempt, error);
-        log('warn', 'Password reset rate limit exceeded by email', {
+        log('warn', 'security.rate_limit.exceeded', {
           ...logMeta,
-          code: 'TOO_MANY_REQUESTS',
+          bucket: 'password_reset_email',
+          reason: 'rate_limited',
+          errorCode: 'TOO_MANY_REQUESTS',
+          limit: PASSWORD_RESET_EMAIL_MAX,
+          windowMs: PASSWORD_RESET_WINDOW_MS,
           retryAfterSeconds,
         });
+        metricsRegistry.counter('rate_limit_exceeded_total', { bucket: 'password_reset_email' });
         throw error;
       }
     }
@@ -184,17 +179,23 @@ class PasswordResetSecurityService {
         const retryAfterSeconds = Math.max(1, Math.ceil(ipResult.retryAfterMs / 1000));
         const error = reject(429, 'Too many requests', 'TOO_MANY_REQUESTS', { retryAfterSeconds });
         await security.recordFailedPasswordReset(attempt, error);
-        log('warn', 'Password reset rate limit exceeded by IP', {
+        log('warn', 'security.rate_limit.exceeded', {
           ...logMeta,
-          code: 'TOO_MANY_REQUESTS',
+          bucket: 'password_reset_ip',
+          reason: 'rate_limited',
+          errorCode: 'TOO_MANY_REQUESTS',
+          limit: PASSWORD_RESET_IP_MAX,
+          windowMs: PASSWORD_RESET_WINDOW_MS,
           retryAfterSeconds,
         });
+        metricsRegistry.counter('rate_limit_exceeded_total', { bucket: 'password_reset_ip' });
         throw error;
       }
     }
 
-    log('info', 'Password reset security allowed', {
+    log('info', 'auth.password_reset.allowed', {
       ...logMeta,
+      actor: { type: 'anonymous' },
       ip: attempt.ip ?? logMeta.ip,
     });
     return { ...attempt, allowed: true, eventType, requestPath };

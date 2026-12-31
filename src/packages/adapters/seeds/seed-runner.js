@@ -1,6 +1,7 @@
 'use strict';
 
 const { createSeeder } = require('./seeder');
+const { createLogger } = require('../logger');
 
 const DEFAULT_ORDER = 100;
 
@@ -56,7 +57,7 @@ class SeedRunner {
 
   constructor(options = {}) {
     this.#foundation = options.foundation ?? null;
-    this.#logger = options.logger ?? console;
+    this.#logger = options.logger ?? createLogger({ appName: 'nemkit-seeds', fileEnabled: false, environment: process.env.NODE_ENV });
     this.#allowProduction = options.allowProduction === true;
     this.#guard = typeof options.guard === 'function' ? options.guard : null;
     this.#failFast = options.failFast !== false;
@@ -136,7 +137,8 @@ class SeedRunner {
     }
 
     if (!selected.length) {
-      logger.info?.('[seeds] no seed steps selected');
+      if (typeof logger?.event === 'function') logger.event('info', 'seeds.runner.empty', {});
+      else logger?.info?.('seeds.runner.empty', { event: 'seeds.runner.empty' });
       return [];
     }
 
@@ -147,13 +149,15 @@ class SeedRunner {
         const result = await step.run({ ...baseContext, step });
         const durationMs = Date.now() - startedAt;
         results.push({ key: step.key, status: 'ok', durationMs, result: result ?? null });
-        logger.info?.(`[seeds] ok ${step.key}`, { durationMs, dryRun });
+        if (typeof logger?.event === 'function') logger.event('info', 'seeds.step.succeeded', { key: step.key, durationMs, dryRun });
+        else logger?.info?.(`seeds.step.succeeded ${step.key}`, { event: 'seeds.step.succeeded', durationMs, dryRun });
       } catch (error) {
         const durationMs = Date.now() - startedAt;
         const message = error?.message ?? String(error);
         const entry = { key: step.key, status: 'error', durationMs, error: message };
         results.push(entry);
-        logger.error?.(`[seeds] error ${step.key}: ${message}`, { durationMs });
+        if (typeof logger?.event === 'function') logger.event('error', 'seeds.step.failed', { key: step.key, durationMs, error: message });
+        else logger?.error?.(`seeds.step.failed ${step.key}: ${message}`, { event: 'seeds.step.failed', durationMs });
         if (failFast) {
           const seedError = new Error(`SeedRunner: step "${step.key}" failed: ${message}`);
           seedError.code = 'SEED_STEP_FAILED';

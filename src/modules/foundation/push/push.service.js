@@ -3,8 +3,9 @@
 const crypto = require('crypto');
 const dns = require('dns');
 const webpush = require('web-push');
-const { HttpError } = require('../internal');
-const { getPushConfig, getLogger } = require('../context');
+const { HttpError, metricsRegistry } = require('../internal');
+const { getPushConfig } = require('../context');
+const { logEvent } = require('../event-log');
 const { PushRepository } = require('./push.repository');
 const { PushCampaignsRepository } = require('./push-campaigns.repository');
 const { PUSH_ACCOUNT_TYPES } = require('./push.model');
@@ -194,6 +195,14 @@ class PushService {
 
     const { device, created } = await this.repository.saveRegistration(endpointHash, data, actor.accountId);
     const view = presentDevice(device, config);
+    logEvent('info', 'push.device.registered', {
+      actor: { type: actor.accountType, id: actor.accountId, companyId: actor.companyId },
+      deviceId: device.id,
+      created,
+      platform: data.platform,
+      durationMs: Date.now() - now.getTime(),
+    });
+    metricsRegistry.counter('push_device_registrations_total', { outcome: created ? 'created' : 'updated' });
     return { device: view, created };
   }
 
@@ -222,6 +231,12 @@ class PushService {
     const actor = normalizeActor(actorInput);
     const removed = await this.repository.removeOwned(deviceId, actor.accountType, actor.accountId);
     if (!removed) throw HttpError.notFound('Device not found');
+    logEvent('info', 'push.device.revoked', {
+      actor: { type: actor.accountType, id: actor.accountId, companyId: actor.companyId },
+      deviceId,
+      reason: 'removed_by_user',
+    });
+    metricsRegistry.counter('push_device_revocations_total', { reason: 'removed_by_user' });
     return { id: deviceId, removed: true };
   }
 
@@ -301,6 +316,7 @@ class PushService {
   }
 
   async sendNotification(payload, actorId = null) {
+    const startedAt = Date.now();
     const config = getPushConfig();
     if (!config.enabled) throw new HttpError(503, 'Web Push is not configured');
 
@@ -334,7 +350,6 @@ class PushService {
       sentAt: sentAt.toISOString(),
     });
 
-    const logger = getLogger();
     const outcomes = await runInBatches(devices, config.concurrency, async (device) => {
       const deviceId = device.id;
       let outcome;
@@ -342,7 +357,9 @@ class PushService {
         await this.deliver(device, payloadString, config);
         outcome = { status: 'sent', errorCode: '', errorMessage: '', sentAt };
         await this.repository.recordPushSuccess(deviceId, sentAt).catch((dbError) => {
-          logger?.warn?.('Could not update push device after success', { deviceId, error: dbError?.message });
+          logEvent('warn', 'push.delivery.trace_failed', {
+            stage: 'record_success', deviceId, error: dbError?.message,
+          });
         });
       } catch (error) {
         const classified = classifyDeliveryError(error);
@@ -358,7 +375,16 @@ class PushService {
           reason: classified.reason,
           at: sentAt,
         }).catch((dbError) => {
-          logger?.warn?.('Could not update push device after failure', { deviceId, error: dbError?.message });
+          logEvent('warn', 'push.delivery.trace_failed', {
+            stage: 'record_failure', deviceId, error: dbError?.message,
+          });
+        });
+        logEvent('warn', 'push.delivery.failed', {
+          deviceId,
+          actor: { type: device.accountType, id: device.accountId, companyId: device.companyId },
+          reason: classified.invalid ? 'subscription_invalid' : 'delivery_failed',
+          errorCode: classified.errorCode,
+          invalid: classified.invalid,
         });
       }
       return {
@@ -380,9 +406,21 @@ class PushService {
       outcomes.map((outcome) => ({ ...outcome, campaignId: campaign.id })),
       actorId,
     ).catch((dbError) => {
-      logger?.warn?.('Could not persist push delivery trace', { campaignId: campaign.id, error: dbError?.message });
+      logEvent('warn', 'push.delivery.trace_failed', {
+        stage: 'persist_deliveries', campaignId: campaign.id, error: dbError?.message,
+      });
     });
-
+    logEvent('info', 'push.campaign.sent', {
+      campaignId: campaign.id,
+      actorId,
+      total: devices.length,
+      ...counts,
+      durationMs: Date.now() - startedAt,
+    });
+    metricsRegistry.counter('push_campaigns_total', { outcome: counts.failed || counts.invalid ? 'partial' : 'success' });
+    metricsRegistry.counter('push_deliveries_total', { status: 'sent' }, counts.sent);
+    metricsRegistry.counter('push_deliveries_total', { status: 'failed' }, counts.failed);
+    metricsRegistry.counter('push_deliveries_total', { status: 'invalid' }, counts.invalid);
     return {
       campaign: updatedCampaign,
       results: { total: devices.length, ...counts },

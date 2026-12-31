@@ -2,6 +2,7 @@
 
 const { AppError, HttpError, DomainError, ValidationError } = require('../core/errors');
 const { RequestContext } = require('../core/observability/request-context');
+const { metricsRegistry } = require('../core/observability/metrics');
 
 /**
  * @module http/error-middleware
@@ -40,22 +41,39 @@ const createErrorMiddleware = (options = {}) => {
     // requestId: primero de req, luego de RequestContext (AsyncLocalStorage)
     const requestId = req.requestId ?? RequestContext.getRequestId();
 
-    const log = logger?.child?.({ requestId }) ?? console;
+    const log = logger?.child?.({ requestId }) ?? null;
 
     const { statusCode, errorType, message, errors, code } = classifyError(err, isDev);
 
-    // Logging — siempre incluir stack en logs internos
-    const logMeta = {
-      path: req.path,
-      method: req.method,
-      stack: err.stack ?? null,
-    };
-
-    if (statusCode >= 500) {
-      log.error?.(`[${statusCode}] ${errorType}: ${err.message}`, logMeta);
-    } else {
-      log.warn?.(`[${statusCode}] ${errorType}: ${err.message}`, logMeta);
+    if (res.locals) {
+      res.locals.errorCode = code ?? null;
+      res.locals.reason = err.reasonCode ?? err.reason ?? code ?? null;
+      res.locals.errorType = errorType;
     }
+
+    const level = statusCode >= 500 ? 'error' : 'warn';
+    const logMeta = {
+      event: 'http.error',
+      requestId,
+      method: req.method,
+      path: String(req.originalUrl ?? req.path ?? '').split('?')[0],
+      route: req.route?.path ? `${req.baseUrl ?? ''}${req.route.path}` : null,
+      statusCode,
+      errorType,
+      errorCode: code ?? null,
+      reason: err.reasonCode ?? err.reason ?? code ?? null,
+      message: err.message,
+      ...(statusCode >= 500 || isDev ? { stack: err.stack ?? null } : {}),
+    };
+    if (log) {
+      if (typeof log.event === 'function') {
+        log.event(level, 'http.error', logMeta);
+      } else {
+        log[level]?.(`[${statusCode}] ${errorType}: ${err.message}`, logMeta);
+      }
+    }
+    metricsRegistry.counter('http_errors_total', { status: String(statusCode), errorType });
+    if (code) metricsRegistry.counter('http_error_codes_total', { code });
 
     // Callback externo (métricas, alertas, Sentry, etc.)
     if (typeof onError === 'function') {

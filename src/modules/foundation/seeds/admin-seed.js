@@ -2,7 +2,8 @@
 
 const { hashPassword, UniqueNumberUtil } = require('../internal');
 const User = require('../users/users.model');
-const { getEnv, getLogger } = require('../context');
+const { getEnv } = require('../context');
+const { logEvent } = require('../event-log');
 const { ACCOUNT_TYPE } = require('../foundation.constants');
 
 /**
@@ -18,7 +19,6 @@ const { ACCOUNT_TYPE } = require('../foundation.constants');
  */
 async function seedAdminUser() {
   const env = getEnv();
-  const logger = getLogger();
   const email = String(env.ADMIN_EMAIL ?? '').trim().toLowerCase();
   const password = env.ADMIN_PASSWORD;
   const fullName = env.ADMIN_FULLNAME;
@@ -49,11 +49,11 @@ async function seedAdminUser() {
   if (count === 0) {
     // Salvaguarda: nunca sembrar con contraseña ausente o débil/conocida.
     if (!password || password.trim().length < 8 || password === 'admin123') {
-      logger.warn('Super admin seed skipped: ADMIN_PASSWORD is missing or too weak (min 8 chars, not "admin123"). Set a strong ADMIN_PASSWORD to seed the super admin.');
+      logEvent('warn', 'seeds.admin.skipped', { reason: 'weak_or_missing_password' });
       return;
     }
 
-    logger.info('No users found — creating default super admin user...');
+    logEvent('info', 'seeds.admin.creating', {});
     const passwordHash = await hashPassword(password);
     const superAdminId = UniqueNumberUtil.generateRaw();
     await User.create({
@@ -71,7 +71,7 @@ async function seedAdminUser() {
       createdBy: null,
       updatedBy: null,
     });
-    logger.info(`Default super admin created: ${email} (must change password on first login)`);
+    logEvent('info', 'seeds.admin.created', { userId: superAdminId, emailDomain: email.split('@')[1] ?? null });
     return;
   }
 
@@ -92,7 +92,7 @@ async function seedAdminUser() {
       emailVerified: true,
       updatedBy: existing._id,
     });
-    logger.info(`Promoted ${email} to SUPERADMIN.`);
+    logEvent('info', 'seeds.admin.promoted', { userId: existing._id, emailDomain: email.split('@')[1] ?? null });
   }
 }
 

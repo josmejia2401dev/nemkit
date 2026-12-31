@@ -1,5 +1,7 @@
 'use strict';
 
+const { createLogger } = require('../logger');
+
 const USAGE = `Uso: node src/seeds/index.js [opciones]
 
 Opciones:
@@ -69,12 +71,16 @@ async function runSeedCli(runner, argv = process.argv.slice(2), cliOptions = {})
   if (!runner || typeof runner.run !== 'function') {
     throw new TypeError('runSeedCli: runner with run(options) is required');
   }
-  const logger = cliOptions.logger ?? console;
+  const logger = cliOptions.logger
+    ?? createLogger({ appName: 'nemkit-seeds', fileEnabled: false, environment: process.env.NODE_ENV });
   const output = cliOptions.output ?? logger;
-  const log = (...args) => (typeof output.log === 'function' ? output.log(...args) : console.log(...args));
-  const logError = (...args) => (
-    typeof logger.error === 'function' ? logger.error(...args) : console.error(...args)
-  );
+  const log = (...args) => {
+    if (typeof output.log === 'function') output.log(...args);
+    else if (typeof output.info === 'function') output.info(args.join(' '));
+  };
+  const logError = (...args) => {
+    if (typeof logger.error === 'function') logger.error(args.join(' '));
+  };
   const setExitCode = cliOptions.setExitCode !== false;
 
   let parsed;

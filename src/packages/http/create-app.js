@@ -26,6 +26,7 @@ const DEFAULT_OPTIONS = {
   appVersion: null,
   environment: process.env.NODE_ENV ?? 'development',
   requestTimeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
+  rateLimiter: true,
 };
 
 /**
@@ -44,7 +45,6 @@ const DEFAULT_OPTIONS = {
  */
 const createApp = (options = {}) => {
   const opts = { ...DEFAULT_OPTIONS, ...options };
-  const skipSet = new Set(opts.skipPaths);
 
   const app = express();
 
@@ -103,29 +103,16 @@ const createApp = (options = {}) => {
   app.use(express.json({ limit: opts.bodyLimit }));
   app.use(express.urlencoded({ extended: true, limit: opts.bodyLimit }));
 
-  // HTTP request logging
-  if (opts.logger) {
-    app.use((req, res, next) => {
-      if (skipSet.has(req.path)) return next();
-
-      const start = process.hrtime.bigint();
-
-      res.on('finish', () => {
-        const durationMs = Math.round(Number(process.hrtime.bigint() - start) / 1e6);
-        opts.logger.http(`${req.method} ${req.originalUrl} ${res.statusCode} ${durationMs}ms`);
-      });
-
-      next();
+  // Rate limiting (opcional; los proyectos pueden montarlo tras el request logger)
+  if (opts.rateLimiter !== false) {
+    const limiter = createRateLimiter({
+      windowMs: opts.rateLimitWindowMs,
+      max: opts.rateLimitMax,
+      skipPaths: opts.skipPaths,
+      logger: opts.logger,
     });
+    app.use(limiter.middleware());
   }
-
-  // Rate limiting (propio)
-  const limiter = createRateLimiter({
-    windowMs: opts.rateLimitWindowMs,
-    max: opts.rateLimitMax,
-    skipPaths: opts.skipPaths,
-  });
-  app.use(limiter.middleware());
 
   return app;
 };

@@ -1,6 +1,6 @@
 'use strict';
 
-const { HttpError } = require('../internal');
+const { HttpError, metricsRegistry } = require('../internal');
 const {
   LIMIT_PERIOD,
   BUSINESS_TIMEZONE,
@@ -9,6 +9,7 @@ const {
   LIMIT_LABELS,
 } = require('../foundation.constants');
 const { getCounters, getPlans } = require('../context');
+const { logEvent } = require('../event-log');
 const User = require('../users/users.model');
 const {
   normalizePlanCatalog,
@@ -162,6 +163,13 @@ class LimitsService {
 
   /** Error uniforme de límite de plan alcanzado. */
   #limitReached(plan, limitKey, used, max) {
+    logEvent('warn', 'limits.reached', {
+      plan: plan.code,
+      limitKey,
+      used,
+      max,
+    });
+    metricsRegistry.counter('limits_reached_total', { key: limitKey, plan: plan.code });
     return new HttpError(
       409,
       `Límite del plan ${plan.name} alcanzado: ${used}/${max} ${LIMIT_LABELS[limitKey] ?? limitKey}`,

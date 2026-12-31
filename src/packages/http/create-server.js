@@ -32,7 +32,13 @@ const createServer = async ({
   requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
   shutdownTimeoutMs = 10000,
 }) => {
-  const log = logger ?? console;
+  const log = logger ?? null;
+  const emit = (level, event, meta = {}) => {
+    if (!log) return;
+    if (typeof log.event === 'function') log.event(level, event, meta);
+    else log[level]?.(event, { event, ...meta });
+  };
+  const startedAt = Date.now();
   const server = http.createServer(app);
   // Alinea el timeout del servidor HTTP con el timeout de Express (45 s).
   if (Number(requestTimeoutMs) > 0) {
@@ -41,36 +47,54 @@ const createServer = async ({
   }
 
   // Graceful shutdown
+  let shuttingDown = false;
   const shutdown = async (signal) => {
-    log.info?.(`${signal} received, shutting down...`);
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const shutdownStartedAt = Date.now();
+    emit('info', 'app.shutdown.started', { signal });
 
     server.close(async () => {
       try { await mongo.close(); } catch { /* ignore */ }
-      log.info?.('Server closed gracefully');
+      emit('info', 'app.shutdown.completed', {
+        signal,
+        durationMs: Date.now() - shutdownStartedAt,
+      });
       process.exit(0);
     });
 
     setTimeout(() => {
-      log.error?.('Forced shutdown after timeout');
+      emit('error', 'app.shutdown.forced', {
+        signal,
+        durationMs: Date.now() - shutdownStartedAt,
+      });
       process.exit(1);
     }, Math.max(1, Number(shutdownTimeoutMs) || 10000)).unref();
   };
 
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 
-  // Connect database
-  log.info?.('Connecting to MongoDB...');
-  await mongo.connect({ timeoutMs: Number(requestTimeoutMs) > 0 ? requestTimeoutMs : undefined });
+  try {
+    emit('info', 'app.starting', { port, host });
+    await mongo.connect({ timeoutMs: Number(requestTimeoutMs) > 0 ? requestTimeoutMs : undefined });
 
-  // Start listening
-  return new Promise((resolve, reject) => {
-    server.listen(port, host, () => {
-      log.info?.(`Server running at http://${host}:${port}`);
-      resolve(server);
+    return await new Promise((resolve, reject) => {
+      server.listen(port, host, () => {
+        emit('info', 'app.started', {
+          port,
+          host,
+          environment: process.env.NODE_ENV ?? null,
+          startupMs: Date.now() - startedAt,
+        });
+        resolve(server);
+      });
+      server.on('error', reject);
     });
-    server.on('error', reject);
-  });
+  } catch (error) {
+    emit('error', 'app.startup.failed', { error: error?.message ?? String(error) });
+    throw error;
+  }
 };
 
 module.exports = { createServer };

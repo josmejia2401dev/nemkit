@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
+const { createLogger } = require('../logger');
 
 /**
  * @module seeds
@@ -31,7 +32,7 @@ class Seeder {
    * @param {string} [options.matchKey='_id'] — Campo por defecto para match de upsert
    */
   constructor(options = {}) {
-    this.#logger = options.logger ?? console;
+    this.#logger = options.logger ?? createLogger({ appName: 'nemkit-seeds', fileEnabled: false, environment: process.env.NODE_ENV });
     this.#defaultMatchKey = options.matchKey ?? '_id';
   }
 
@@ -54,10 +55,10 @@ class Seeder {
     const model = this.#resolveModel(modelOrCollection);
     const collectionName = model.modelName ?? model.collection?.name ?? 'unknown';
 
-    this.#log('info', `Seeding "${collectionName}" — ${data.length} documents (matchKey: ${matchKey}, dryRun: ${dryRun})`);
+    this.#log('info', 'seeds.seeder.started', { collection: collectionName, count: data.length, matchKey, dryRun });
 
     if (!data.length) {
-      this.#log('info', `Seeding "${collectionName}" — nothing to seed`);
+      this.#log('info', 'seeds.seeder.empty', { collection: collectionName });
       return { inserted: 0, updated: 0, skipped: 0, deleted: 0 };
     }
 
@@ -67,7 +68,7 @@ class Seeder {
     for (const doc of data) {
       const matchValue = doc[matchKey];
       if (matchValue === undefined || matchValue === null) {
-        this.#log('warn', `Seeding "${collectionName}" — skipping doc without matchKey "${matchKey}"`);
+        this.#log('warn', 'seeds.seeder.skipped_document', { collection: collectionName, matchKey });
         stats.skipped++;
         continue;
       }
@@ -115,7 +116,7 @@ class Seeder {
     }
 
     const mode = dryRun ? '[DRY RUN] ' : '';
-    this.#log('info', `${mode}Seeded "${collectionName}" — inserted: ${stats.inserted}, updated: ${stats.updated}, skipped: ${stats.skipped}, deleted: ${stats.deleted}`);
+    this.#log('info', 'seeds.seeder.completed', { collection: collectionName, mode, ...stats });
 
     return stats;
   }
@@ -218,8 +219,10 @@ class Seeder {
     return true;
   }
 
-  #log(level, msg) {
-    this.#logger?.[level]?.(msg) ?? console.log(`[Seeder] ${msg}`);
+  #log(level, event, meta = {}) {
+    if (!this.#logger) return;
+    if (typeof this.#logger.event === 'function') this.#logger.event(level, event, meta);
+    else this.#logger[level]?.(event, { event, ...meta });
   }
 }
 

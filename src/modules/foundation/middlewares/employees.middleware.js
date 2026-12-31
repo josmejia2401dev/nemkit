@@ -19,6 +19,7 @@ async function scopeEmployee(req) {
   req.user.employeeId = actorId;
   req.user.businessType = company.businessType ?? 'retail';
   RequestContext.setUserId(actorId);
+  RequestContext.setActor({ type: 'employee', id: actorId, companyId: userId, employeeId: actorId });
   RequestContext.set('scopeUserId', userId);
 }
 

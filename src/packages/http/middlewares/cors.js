@@ -74,7 +74,9 @@ const createCorsMiddleware = (options = {}) => {
           res.setHeader('Access-Control-Allow-Private-Network', 'true');
         }
       } else if (logger) {
-        logger.warn?.('CORS origin blocked', { origin, path: req.path, ip: req.ip });
+        const meta = { origin, path: req.path, ip: req.ip, requestId: req.requestId ?? null, reason: 'cors_origin_blocked' };
+        if (typeof logger.event === 'function') logger.event('warn', 'security.cors.rejected', meta);
+        else logger.warn?.('security.cors.rejected', { event: 'security.cors.rejected', ...meta });
       }
     }
 

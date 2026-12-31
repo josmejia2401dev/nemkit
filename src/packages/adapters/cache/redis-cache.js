@@ -221,7 +221,7 @@ class RedisCache {
     } catch (error) {
       this.#state = STATES.DEGRADED;
       this.#stats.errors += 1;
-      this.#log('warn', 'Redis cache unavailable; using MongoDB fallback', {
+      this.#log('warn', 'cache.redis.unavailable', {
         error: error.message,
       });
       this.#scheduleProbe();
@@ -251,7 +251,7 @@ class RedisCache {
     });
     client.on('error', (error) => {
       this.#stats.errors += 1;
-      this.#log('debug', 'Redis cache error', { error: error.message });
+      this.#log('debug', 'cache.redis.error', { error: error.message });
     });
 
     return client;
@@ -294,7 +294,7 @@ class RedisCache {
     this.#openUntil = Date.now() + this.#options.circuitOpenMs;
     this.#state = STATES.OPEN;
     if (!wasOpen) {
-      this.#log('warn', 'Redis circuit opened; using MongoDB fallback', {
+      this.#log('warn', 'cache.redis.circuit_open', {
         error: error?.message,
         openMs: this.#options.circuitOpenMs,
       });
@@ -339,7 +339,7 @@ class RedisCache {
       this.#stats.errors += 1;
       this.#openUntil = Date.now() + this.#options.circuitOpenMs;
       this.#scheduleProbe();
-      this.#log('debug', 'Redis probe failed', { error: error.message });
+      this.#log('debug', 'cache.redis.probe_failed', { error: error.message });
     }
   }
 
@@ -377,9 +377,13 @@ class RedisCache {
     }
   }
 
-  #log(level, message, meta) {
-    if (!this.#logger || typeof this.#logger[level] !== 'function') return;
-    this.#logger[level](message, { module: 'cache', ...meta });
+  #log(level, event, meta = {}) {
+    if (!this.#logger) return;
+    if (typeof this.#logger.event === 'function') {
+      this.#logger.event(level, event, { module: 'cache', ...meta });
+    } else {
+      this.#logger[level]?.(event, { event, module: 'cache', ...meta });
+    }
   }
 }
 

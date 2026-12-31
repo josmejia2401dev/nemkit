@@ -1,6 +1,8 @@
 'use strict';
 
-const { getEnv, getLogger } = require('../../context');
+const { getEnv } = require('../../context');
+const { logEvent } = require('../../event-log');
+const { metricsRegistry } = require('../../internal');
 
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
@@ -108,11 +110,14 @@ class TurnstileService {
         action: data.action ?? null,
       };
     } catch (error) {
-      try {
-        getLogger().warn('Turnstile verification failed', {
-          error: error?.name === 'AbortError' ? 'timeout' : error?.message,
-        });
-      } catch { /* logger no disponible */ }
+      const reason = error?.name === 'AbortError' ? 'timeout' : 'unreachable';
+      logEvent('warn', 'security.turnstile.failed', {
+        reason,
+        error: error?.message,
+        action,
+        hostnames,
+      });
+      metricsRegistry.counter('security_turnstile_total', { outcome: 'failed', reason });
       return {
         success: false,
         errorCode: error?.name === 'AbortError' ? 'timeout' : 'unreachable',

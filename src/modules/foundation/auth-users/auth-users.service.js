@@ -1,9 +1,9 @@
 'use strict';
 
 const crypto = require('crypto');
-const { HttpError, hashPassword, comparePassword, sha256, validatePassword } = require('../internal');
+const { HttpError, hashPassword, comparePassword, sha256, validatePassword, metricsRegistry } = require('../internal');
 const { ACCOUNT_TYPE } = require('../foundation.constants');
-const { getLogger, getJwtManager, isEmailVerificationEnabled } = require('../context');
+const { getJwtManager, isEmailVerificationEnabled } = require('../context');
 const { usersService } = require('../users/users.service');
 const { tokensService } = require('../tokens/tokens.service');
 const {
@@ -22,6 +22,7 @@ const { normalizeEmail, emailDomain } = require('../security/shared/security.uti
 const { blockedEmailService } = require('../security/blocked-emails/blocked-emails.service');
 const { blockedIpService } = require('../security/blocked-ips/blocked-ips.service');
 const { legalService } = require('../legal/legal.service');
+const { logEvent } = require('../event-log');
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
@@ -30,6 +31,18 @@ const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 class AuthService {
 
   async register(payload, deviceInfo = {}) {
+    const startedAt = Date.now();
+    const email = normalizeEmail(payload?.email);
+    const domain = emailDomain(email);
+    logEvent('info', 'auth.register.started', {
+      actor: { type: 'anonymous' },
+      emailDomain: domain,
+      country: payload?.country ?? null,
+      countrySource: payload?.countrySource ?? null,
+      locale: payload?.locale ?? null,
+      ip: deviceInfo.ip ?? null,
+      requestPath: '/foundation/auth/users/register',
+    });
     // Barreras transversales: IP, rate limit, país, listas negras y Turnstile.
     // Se ejecutan antes de crear la cuenta; todo rechazo queda auditado.
     const attempt = await accessSecurity.assertAllowed(attemptContext(deviceInfo, {
@@ -56,6 +69,15 @@ class AuthService {
         await this.#recordLegalAcceptance(user, legalAcceptance, deviceInfo);
         const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
         await accessSecurity.recordAllowed(attempt, user.id);
+        logEvent('info', 'auth.register.succeeded', {
+          actor: { type: 'company', id: user.id, companyId: user.id },
+          userId: user.id,
+          companyId: this.#companyUserId(user),
+          requiresVerification: false,
+          emailSent: false,
+          durationMs: Date.now() - startedAt,
+        });
+        metricsRegistry.counter('auth_register_total', { type: 'company', outcome: 'success', reason: 'ok' });
         return {
           user: this.#publicUser(user),
           company: await this.#company(user),
@@ -87,14 +109,23 @@ class AuthService {
         });
       } catch (error) {
         verificationEmailSent = false;
-        getLogger().warn('Verification email could not be sent', {
+        logEvent('warn', 'auth.email.verification_send.failed', {
           userId: user.id,
-          code: error?.code,
+          errorCode: error?.code ?? null,
           error: error?.message,
         });
       }
 
       await accessSecurity.recordAllowed(attempt, user.id);
+      logEvent('info', 'auth.register.succeeded', {
+        actor: { type: 'company', id: user.id, companyId: user.id },
+        userId: user.id,
+        companyId: this.#companyUserId(user),
+        requiresVerification: true,
+        emailSent: verificationEmailSent,
+        durationMs: Date.now() - startedAt,
+      });
+      metricsRegistry.counter('auth_register_total', { type: 'company', outcome: 'success', reason: 'verification_pending' });
       return {
         user: this.#publicUser(user),
         company: await this.#company(user),
@@ -103,11 +134,29 @@ class AuthService {
       };
     } catch (error) {
       await accessSecurity.recordFailedCreation(attempt, error);
+      const reason = error?.code ?? 'register_failed';
+      logEvent('warn', 'auth.register.failed', {
+        actor: { type: 'anonymous' },
+        reason,
+        errorCode: error?.code ?? null,
+        emailDomain: domain,
+        durationMs: Date.now() - startedAt,
+      });
+      metricsRegistry.counter('auth_register_total', { type: 'company', outcome: 'failed', reason });
       throw error;
     }
   }
 
   async login(email, password, deviceInfo = {}) {
+    const startedAt = Date.now();
+    const domain = emailDomain(normalizeEmail(email));
+    logEvent('info', 'auth.login.started', {
+      actor: { type: 'company' },
+      emailDomain: domain,
+      ip: deviceInfo.ip ?? null,
+      country: deviceInfo.country ?? null,
+      requestPath: '/foundation/auth/users/login',
+    });
     const attempt = await accessSecurity.assertAllowed(attemptContext(deviceInfo, {
       email,
       requestPath: '/foundation/auth/users/login',
@@ -117,13 +166,24 @@ class AuthService {
     try {
       const user = await usersService.findByEmail(email);
       if (!user) {
-        getLogger().warn('Login failed', { found: false });
+        logEvent('warn', 'auth.login.failed', {
+          actor: { type: 'company' },
+          reason: 'user_not_found',
+          emailDomain: domain,
+          durationMs: Date.now() - startedAt,
+        });
+        metricsRegistry.counter('auth_login_total', { type: 'company', outcome: 'rejected', reason: 'user_not_found' });
         throw HttpError.unauthorized('Invalid credentials');
       }
       if (user.security?.lockedUntil && new Date(user.security.lockedUntil) > new Date()) {
-        getLogger().warn('Login rejected for temporarily locked account', {
+        logEvent('warn', 'auth.login.failed', {
+          actor: { type: 'company', id: user.id, companyId: this.#companyUserId(user) },
           userId: user.id,
+          reason: 'locked',
+          lockedUntil: user.security.lockedUntil,
+          durationMs: Date.now() - startedAt,
         });
+        metricsRegistry.counter('auth_login_total', { type: 'company', outcome: 'rejected', reason: 'locked' });
         throw HttpError.unauthorized('Invalid credentials');
       }
 
@@ -139,25 +199,53 @@ class AuthService {
             'security.lastLockedAt': lockedAt,
             'security.lockedUntil': lockedUntil,
           });
-          getLogger().warn('Login account locked after repeated failures', {
+          logEvent('warn', 'auth.login.locked', {
+            actor: { type: 'company', id: user.id, companyId: this.#companyUserId(user) },
             userId: user.id,
+            attempts,
             maxAttempts: MAX_LOGIN_ATTEMPTS,
             lockedUntil,
           });
+          logEvent('warn', 'auth.login.failed', {
+            actor: { type: 'company', id: user.id, companyId: this.#companyUserId(user) },
+            userId: user.id,
+            reason: 'bad_credentials',
+            attempts,
+            maxAttempts: MAX_LOGIN_ATTEMPTS,
+            durationMs: Date.now() - startedAt,
+          });
+          metricsRegistry.counter('auth_lockouts_total', { type: 'company' });
+          metricsRegistry.counter('auth_login_total', { type: 'company', outcome: 'rejected', reason: 'bad_credentials' });
           throw HttpError.unauthorized('Invalid credentials');
         }
         await usersService.updateLoginSecurity(user.id, { 'security.loginAttempts': attempts });
-        getLogger().warn('Login failed', {
+        logEvent('warn', 'auth.login.failed', {
+          actor: { type: 'company', id: user.id, companyId: this.#companyUserId(user) },
           userId: user.id,
+          reason: 'bad_credentials',
           attempts,
           maxAttempts: MAX_LOGIN_ATTEMPTS,
+          durationMs: Date.now() - startedAt,
         });
+        metricsRegistry.counter('auth_login_total', { type: 'company', outcome: 'rejected', reason: 'bad_credentials' });
         throw HttpError.unauthorized('Invalid credentials');
       }
 
-      if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
+      if (user.recordStatus !== 'active') {
+        logEvent('warn', 'auth.login.failed', {
+          actor: { type: 'company', id: user.id, companyId: this.#companyUserId(user) },
+          userId: user.id, reason: 'inactive', durationMs: Date.now() - startedAt,
+        });
+        metricsRegistry.counter('auth_login_total', { type: 'company', outcome: 'rejected', reason: 'inactive' });
+        throw HttpError.forbidden('User inactive');
+      }
       await assertNotSecurityBlocked(user.email, deviceInfo.ip);
       if (isEmailVerificationEnabled() && user.emailVerified !== true) {
+        logEvent('warn', 'auth.login.failed', {
+          actor: { type: 'company', id: user.id, companyId: this.#companyUserId(user) },
+          userId: user.id, reason: 'email_not_verified', durationMs: Date.now() - startedAt,
+        });
+        metricsRegistry.counter('auth_login_total', { type: 'company', outcome: 'rejected', reason: 'email_not_verified' });
         throw new HttpError(403, 'Email is not verified', {
           code: 'EMAIL_NOT_VERIFIED',
         });
@@ -166,6 +254,15 @@ class AuthService {
       await usersService.updateLoginSecurity(user.id, { 'security.loginAttempts': 0, 'security.lockedUntil': null, 'security.lastLoginAt': new Date() });
       const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
       await accessSecurity.recordAllowed(attempt, user.id);
+      logEvent('info', 'auth.login.succeeded', {
+        actor: { type: 'company', id: user.id, companyId: this.#companyUserId(user) },
+        userId: user.id,
+        companyId: this.#companyUserId(user),
+        roles: user.roles ?? [],
+        mustChangePassword: user.security?.mustChangePassword ?? false,
+        durationMs: Date.now() - startedAt,
+      });
+      metricsRegistry.counter('auth_login_total', { type: 'company', outcome: 'success', reason: 'ok' });
       return {
         user: this.#publicUser(user),
         company: await this.#company(user),
@@ -180,41 +277,65 @@ class AuthService {
   }
 
   async refresh(refreshTokenStr, deviceInfo = {}) {
-    let payload;
-    try { payload = getJwtManager().verifyRefreshToken(refreshTokenStr); }
-    catch { throw HttpError.unauthorized('Invalid refresh token'); }
-    if (payload.type === 'employee') throw HttpError.unauthorized('Invalid refresh token');
+    const startedAt = Date.now();
+    try {
+      let payload;
+      try { payload = getJwtManager().verifyRefreshToken(refreshTokenStr); }
+      catch { throw HttpError.unauthorized('Invalid refresh token'); }
+      if (payload.type === 'employee') throw HttpError.unauthorized('Invalid refresh token');
 
-    const oldId = Number(payload.jti);
-    const session = await tokensService.validateSession(oldId);
-    if (!session || Number(session.userId) !== Number(payload.id)) {
-      throw HttpError.unauthorized('Session expired or revoked');
-    }
+      const oldId = Number(payload.jti);
+      const session = await tokensService.validateSession(oldId);
+      if (!session || Number(session.userId) !== Number(payload.id)) {
+        throw HttpError.unauthorized('Session expired or revoked');
+      }
 
-    const user = await usersService.getById(payload.id);
-    if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
-    await assertNotSecurityBlocked(user.email, deviceInfo.ip);
-    if (isEmailVerificationEnabled() && user.emailVerified !== true) {
-      throw new HttpError(403, 'Email is not verified', {
-        code: 'EMAIL_NOT_VERIFIED',
+      const user = await usersService.getById(payload.id);
+      if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
+      await assertNotSecurityBlocked(user.email, deviceInfo.ip);
+      if (isEmailVerificationEnabled() && user.emailVerified !== true) {
+        throw new HttpError(403, 'Email is not verified', {
+          code: 'EMAIL_NOT_VERIFIED',
+        });
+      }
+
+      const audience = deviceInfo.audience ?? 'web';
+      const result = await tokensService.rotateSession(oldId, payload.id, audience, deviceInfo);
+      if (!result) throw HttpError.unauthorized('Session expired or revoked');
+
+      const newJti = String(result.newSession.id);
+      const userId = this.#companyUserId(user);
+      const businessType = await this.#resolveBusinessType(user, userId);
+      const accessToken = getJwtManager().signAccessToken({ id: user.id, email: user.email, fullName: user.fullName, roles: user.roles, userId, employeeId: user.employeeId ?? null, businessType }, newJti);
+      const newRefreshToken = getJwtManager().signRefreshToken({ id: user.id }, newJti);
+      logEvent('info', 'auth.refresh.succeeded', {
+        actor: { type: 'company', id: user.id, companyId: userId },
+        userId: user.id,
+        companyId: userId,
+        audience,
+        durationMs: Date.now() - startedAt,
       });
+      metricsRegistry.counter('auth_refresh_total', { type: 'company', outcome: 'success', reason: 'ok' });
+      return { accessToken, refreshToken: newRefreshToken };
+    } catch (error) {
+      const reason = error?.code ?? error?.message ?? 'refresh_failed';
+      logEvent('warn', 'auth.refresh.failed', {
+        actor: { type: 'company' },
+        reason,
+        errorCode: error?.code ?? null,
+        durationMs: Date.now() - startedAt,
+      });
+      metricsRegistry.counter('auth_refresh_total', { type: 'company', outcome: 'rejected', reason });
+      throw error;
     }
-
-    const audience = deviceInfo.audience ?? 'web';
-    const result = await tokensService.rotateSession(oldId, payload.id, audience, deviceInfo);
-    if (!result) throw HttpError.unauthorized('Session expired or revoked');
-
-    const newJti = String(result.newSession.id);
-    const userId = this.#companyUserId(user);
-    const businessType = await this.#resolveBusinessType(user, userId);
-    const accessToken = getJwtManager().signAccessToken({ id: user.id, email: user.email, fullName: user.fullName, roles: user.roles, userId, employeeId: user.employeeId ?? null, businessType }, newJti);
-    const newRefreshToken = getJwtManager().signRefreshToken({ id: user.id }, newJti);
-
-    return { accessToken, refreshToken: newRefreshToken };
   }
 
   async logout(_userId, jti) {
     await tokensService.revokeSession(jti);
+    logEvent('info', 'auth.logout.succeeded', {
+      actor: { type: 'company', id: _userId },
+      userId: _userId,
+    });
     return { message: 'Logged out' };
   }
 
@@ -223,6 +344,8 @@ class AuthService {
    * Respuesta neutra: no revela si el correo existe.
    */
   async forgotPassword(email, deviceInfo = {}) {
+    const startedAt = Date.now();
+    const domain = emailDomain(normalizeEmail(email));
     const attempt = await passwordResetSecurity.assertAllowed(attemptContext(deviceInfo, {
       email,
       requestPath: deviceInfo.requestPath ?? '/foundation/auth/users/forgot-password',
@@ -235,7 +358,11 @@ class AuthService {
       // Respuesta neutra siempre — no filtrar existencia de cuentas.
       if (!user) {
         await accessSecurity.recordAllowed(attempt, null);
-        getLogger().info('Password reset requested', { found: false, emailSent: false });
+        logEvent('info', 'auth.password_reset.requested', {
+          actor: { type: 'company' }, found: false, emailSent: false, emailDomain: domain,
+          durationMs: Date.now() - startedAt,
+        });
+        metricsRegistry.counter('auth_password_reset_total', { outcome: 'requested', reason: 'not_found' });
         return { message: 'If the email exists, a reset link has been sent' };
       }
 
@@ -257,17 +384,21 @@ class AuthService {
           audience: 'web',
           expiresAt: expires,
         });
-        getLogger().info('Password reset requested', {
+        logEvent('info', 'auth.password_reset.requested', {
+          actor: { type: 'company', id: user.id },
           userId: user.id,
           found: true,
           emailSent,
+          emailDomain: domain,
+          durationMs: Date.now() - startedAt,
         });
+        metricsRegistry.counter('auth_password_reset_total', { outcome: 'requested', reason: emailSent ? 'sent' : 'email_failed' });
       } catch (error) {
-        getLogger().warn('Could not send password reset email', {
+        logEvent('warn', 'auth.password_reset.email_failed', {
           userId: user.id,
           found: true,
           emailSent: false,
-          code: error?.code ?? 'EMAIL_SEND_FAILED',
+          errorCode: error?.code ?? 'EMAIL_SEND_FAILED',
           error: error?.message,
         });
       }
@@ -284,6 +415,7 @@ class AuthService {
    * Restablece la contraseña usando el token de reset.
    */
   async resetPassword(token, newPassword, deviceInfo = {}) {
+    const startedAt = Date.now();
     if (!token || !newPassword) throw HttpError.badRequest('Token and new password are required');
     const attempt = await passwordResetSecurity.assertAllowed(attemptContext(deviceInfo, {
       requestPath: deviceInfo.requestPath ?? '/foundation/auth/users/reset-password',
@@ -319,10 +451,21 @@ class AuthService {
       // Revocar todas las sesiones activas por seguridad
       await tokensService.revokeAllSessions(user.id);
       await accessSecurity.recordAllowed(attempt, user.id);
-
+      logEvent('info', 'auth.password_reset.completed', {
+        actor: { type: 'company', id: user.id },
+        userId: user.id,
+        durationMs: Date.now() - startedAt,
+      });
+      metricsRegistry.counter('auth_password_reset_total', { outcome: 'success', reason: 'ok' });
       return { message: 'Password reset successful' };
     } catch (error) {
       await accessSecurity.recordFailedPasswordReset(attempt, error);
+      const reason = error?.code ?? error?.message ?? 'reset_failed';
+      logEvent('warn', 'auth.password_reset.failed', {
+        actor: { type: 'company' }, reason, errorCode: error?.code ?? null,
+        durationMs: Date.now() - startedAt,
+      });
+      metricsRegistry.counter('auth_password_reset_total', { outcome: 'failed', reason });
       throw error;
     }
   }
@@ -331,7 +474,19 @@ class AuthService {
    * Valida el OTP de activación. Devuelve tokens para dejar la sesión iniciada.
    */
   async verifyEmail(email, code, deviceInfo = {}) {
+    const startedAt = Date.now();
+    const fail = (reason, errorCode, userId = null, extra = {}) => {
+      logEvent('warn', 'auth.email.verification.failed', {
+        actor: { type: 'company', ...(userId ? { id: userId } : {}) },
+        reason,
+        errorCode,
+        ...extra,
+        durationMs: Date.now() - startedAt,
+      });
+      metricsRegistry.counter('auth_email_verification_total', { outcome: 'failed', reason });
+    };
     if (!isEmailVerificationEnabled()) {
+      fail('email_verification_disabled', 'EMAIL_VERIFICATION_DISABLED');
       throw new HttpError(400, 'Email verification is disabled', {
         code: 'EMAIL_VERIFICATION_DISABLED',
       });
@@ -339,29 +494,38 @@ class AuthService {
 
     const user = await usersService.findByEmailWithVerification(email);
     if (!user) {
+      fail('user_not_found', 'OTP_INVALID');
       throw new HttpError(400, 'Invalid verification code', { code: 'OTP_INVALID' });
     }
     await assertNotSecurityBlocked(user.email, deviceInfo.ip);
     if (user.emailVerified === true) {
+      fail('already_verified', 'EMAIL_ALREADY_VERIFIED', user.id);
       throw new HttpError(409, 'Email already verified', { code: 'EMAIL_ALREADY_VERIFIED' });
     }
 
     const verification = user.emailVerification ?? {};
     if (!verification.codeHash || !verification.expiresAt) {
+      fail('invalid_code', 'OTP_INVALID', user.id);
       throw new HttpError(400, 'Invalid verification code', { code: 'OTP_INVALID' });
     }
     if (new Date(verification.expiresAt).getTime() < Date.now()) {
+      fail('otp_expired', 'OTP_EXPIRED', user.id);
       throw new HttpError(400, 'Verification code expired', { code: 'OTP_EXPIRED' });
     }
 
     const config = getOtpConfig();
     const reserved = await usersService.incrementVerificationAttempts(user.id, config.maxAttempts);
     if (!reserved) {
+      fail('otp_attempts_exceeded', 'OTP_ATTEMPTS_EXCEEDED', user.id, {
+        attempts: verification.attempts ?? 0,
+        maxAttempts: config.maxAttempts,
+      });
       throw new HttpError(429, 'Too many verification attempts', { code: 'OTP_ATTEMPTS_EXCEEDED' });
     }
 
     const expected = hashCode(String(code));
     if (!safeEqual(expected, verification.codeHash)) {
+      fail('otp_invalid', 'OTP_INVALID', user.id);
       throw new HttpError(400, 'Invalid verification code', { code: 'OTP_INVALID' });
     }
 
@@ -370,6 +534,13 @@ class AuthService {
       { ...user, emailVerified: true },
       deviceInfo,
     );
+    logEvent('info', 'auth.email.verified', {
+      actor: { type: 'company', id: user.id, companyId: this.#companyUserId(user) },
+      userId: user.id,
+      companyId: this.#companyUserId(user),
+      durationMs: Date.now() - startedAt,
+    });
+    metricsRegistry.counter('auth_email_verification_total', { outcome: 'success', reason: 'ok' });
 
     return {
       user: this.#publicUser(user),
@@ -414,6 +585,10 @@ class AuthService {
       fullName: user.fullName,
       code: otp.code,
       expiresAt: otp.expiresAt,
+    });
+    logEvent('info', 'auth.email.verification.resent', {
+      actor: { type: 'company', id: user.id },
+      userId: user.id,
     });
 
     return neutral;
@@ -476,7 +651,7 @@ class AuthService {
         source: 'register',
       });
     } catch (error) {
-      getLogger().warn('Legal acceptance could not be recorded', {
+      logEvent('warn', 'auth.legal.acceptance_record_failed', {
         userId: user.id,
         error: error?.message,
       });

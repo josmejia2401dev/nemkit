@@ -1,6 +1,7 @@
 'use strict';
 
-const { getEnv, getLogger, getProductName, getNotifier } = require('../context');
+const { getEnv, getProductName, getNotifier } = require('../context');
+const { logEvent } = require('../event-log');
 
 const SPAM_WARNING = 'Si no ves este correo, revisa la carpeta de spam y marca el remitente como seguro.';
 
@@ -34,10 +35,9 @@ function buildResetLink(token, audience) {
  * tiene transporte de correo; el flujo responde igual para no revelar cuentas.
  */
 async function sendPasswordResetEmail({ email, fullName, token, audience = 'web', expiresAt }) {
-  const logger = getLogger();
   const notifier = getNotifier();
   if (!notifier || typeof notifier.sendEmail !== 'function') {
-    logger.warn('Password reset email skipped: notifier is not configured', { audience });
+    logEvent('warn', 'auth.password_reset.email_skipped', { audience, reason: 'notifier_not_configured' });
     return false;
   }
 
@@ -49,7 +49,7 @@ async function sendPasswordResetEmail({ email, fullName, token, audience = 'web'
   const greeting = fullName ? `Hola ${fullName},\n\n` : '';
   const link = buildResetLink(token, audience);
   if (!link) {
-    logger.warn('Password reset email without public link: APP_WEB_URL is not configured', { audience });
+    logEvent('warn', 'auth.password_reset.email_without_link', { audience, reason: 'app_web_url_missing' });
   }
   const action = link
     ? `Abre este enlace para crear una nueva contraseña (vence en ${minutes} minutos):\n${link}`
@@ -83,7 +83,7 @@ async function sendPasswordResetEmail({ email, fullName, token, audience = 'web'
   `;
 
   await notifier.sendEmail({ to: email, subject, text, html });
-  logger.info('Password reset email sent', { audience, hasLink: Boolean(link) });
+  logEvent('info', 'auth.password_reset.email_sent', { audience, hasLink: Boolean(link) });
   return true;
 }
 

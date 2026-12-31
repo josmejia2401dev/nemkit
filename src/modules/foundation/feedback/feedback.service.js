@@ -5,7 +5,7 @@ const { BaseService, HttpError, UniqueNumberUtil } = require('../internal');
 const { FeedbackRepository } = require('./feedback.repository');
 const { FEEDBACK_TYPES, FEEDBACK_STATUSES, FEEDBACK_STATUS } = require('./feedback.model');
 const { usersService } = require('../users/users.service');
-const { getLogger } = require('../context');
+const { logEvent } = require('../event-log');
 
 class FeedbackService extends BaseService {
   constructor() {
@@ -39,9 +39,9 @@ class FeedbackService extends BaseService {
         const owner = await usersService.findById(user.userId ?? user.id);
         companyName = owner?.companyName ?? '';
       } catch (error) {
-        getLogger().warn('Could not resolve feedback company', {
+        logEvent('warn', 'feedback.company_resolve_failed', {
           userId: user.userId ?? user.id,
-          code: error?.code,
+          errorCode: error?.code ?? null,
           error: error?.message ?? String(error),
         });
         companyName = '';

@@ -36,10 +36,11 @@ test('feedback registra warning y deja companyName vacío si falla resolver la e
     );
     assert.equal(result.userSnapshot.companyName, '');
     assert.equal(warnings.length, 1);
-    assert.equal(warnings[0][0], 'Could not resolve feedback company');
+    assert.equal(warnings[0][0], 'feedback.company_resolve_failed');
     assert.deepEqual(warnings[0][1], {
+      event: 'feedback.company_resolve_failed',
       userId: 9,
-      code: 'DB_DOWN',
+      errorCode: 'DB_DOWN',
       error: 'db down',
     });
   } finally {

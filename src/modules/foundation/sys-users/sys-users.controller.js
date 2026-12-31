@@ -4,14 +4,8 @@ const { success, paginated } = require('../internal');
 const { platformUsersService } = require('./sys-users.service');
 const { listQuerySchema, userIdSchema } = require('./sys-users.validator');
 
-function check(schema, data, req, res) {
-  const result = schema.check(data ?? {}, req);
-  if (result.errorResponse) {
-    res.status(400).json(result.errorResponse);
-    return null;
-  }
-  return result.sanitized;
-}
+
+const { check } = require('../validate-request');
 
 class PlatformUsersController {
   async list(req, res, next) {

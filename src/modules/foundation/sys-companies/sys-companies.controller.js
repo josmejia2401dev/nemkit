@@ -4,14 +4,8 @@ const { success, paginated } = require('../internal');
 const { platformCompaniesService } = require('./sys-companies.service');
 const { listQuerySchema, companyIdSchema, companyStatusSchema } = require('./sys-companies.validator');
 
-function check(schema, data, req, res) {
-  const result = schema.check(data ?? {}, req);
-  if (result.errorResponse) {
-    res.status(400).json(result.errorResponse);
-    return null;
-  }
-  return result.sanitized;
-}
+
+const { check } = require('../validate-request');
 
 class PlatformCompaniesController {
   async list(req, res, next) {

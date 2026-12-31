@@ -253,7 +253,9 @@ class RegistrationSecurityService {
   }
 }
 
+const accessSecurity = new RegistrationSecurityService();
+
 module.exports = {
   RegistrationSecurityService,
-  registrationSecurity: new RegistrationSecurityService(),
+  registrationSecurity: accessSecurity,
 };

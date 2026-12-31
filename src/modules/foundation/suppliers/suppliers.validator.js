@@ -30,7 +30,15 @@ const createSchema = createValidator({
   ...fields,
   name: { ...fields.name, required: true },
 });
-const updateSchema = createValidator(fields);
+// `allowEmpty`: en edición, `''` borra el campo (no se puede omitir y borrar a la vez).
+const updateSchema = createValidator({
+  ...fields,
+  documentNumber: { ...fields.documentNumber, allowEmpty: true },
+  phone: { ...fields.phone, allowEmpty: true },
+  email: { ...fields.email, allowEmpty: true },
+  address: { ...fields.address, allowEmpty: true },
+  notes: { ...fields.notes, allowEmpty: true },
+});
 const statusSchema = createValidator({
   status: { type: 'string', required: true, enum: CUSTOMER_STATUSES },
 });

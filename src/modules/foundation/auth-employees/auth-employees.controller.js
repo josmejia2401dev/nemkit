@@ -1,13 +1,13 @@
 'use strict';
 
 const { success, HttpError } = require('../internal');
-const { resolveClientIp } = require('../security/shared/request-context');
 const {
   setSessionCookies,
   readCookie,
   getSessionCookieConfig,
   assertCsrf,
 } = require('../auth-session/session-cookies');
+const { requestPath, telemetryFrom, deviceInfo } = require('../auth-context');
 const { authEmployeeService } = require('./auth-employees.service');
 const {
   loginSchema,
@@ -16,28 +16,10 @@ const {
   resetPasswordSchema,
 } = require('./auth-employees.validator');
 
-function check(schema, req, res) {
-  const result = schema.check(req.body ?? {}, req);
-  if (result.errorResponse) {
-    res.status(400).json(result.errorResponse);
-    return null;
-  }
-  return result.sanitized;
-}
 
-function requestPath(req) {
-  return String(req.originalUrl ?? req.path ?? '').split('?')[0] || undefined;
-}
 
-function telemetryFrom(payload) {
-  return {
-    country: payload.country,
-    countrySource: payload.countrySource,
-    region: payload.region,
-    locale: payload.locale,
-    timezone: payload.timezone,
-  };
-}
+
+const { check } = require('../validate-request');
 
 function toBodyWithSession(res, result) {
   if (!result || typeof result !== 'object') return result;
@@ -56,11 +38,11 @@ class AuthEmployeeController {
 
   async login(req, res, next) {
     try {
-      const payload = check(loginSchema, req, res);
+      const payload = check(loginSchema, req.body, req, res);
       if (!payload) return;
       const { email, password, turnstileToken } = payload;
       const result = await this.service.login(email, password, {
-        ...this.#device(req),
+        ...deviceInfo(req),
         ...telemetryFrom(payload),
         turnstileToken,
       });
@@ -70,7 +52,7 @@ class AuthEmployeeController {
 
   async refresh(req, res, next) {
     try {
-      const payload = check(refreshSchema, req, res);
+      const payload = check(refreshSchema, req.body, req, res);
       if (!payload) return;
       const bodyToken = payload.refreshToken || null;
       const cookieToken = bodyToken
@@ -81,7 +63,7 @@ class AuthEmployeeController {
       if (!refreshToken) throw HttpError.unauthorized('Refresh token is required');
       if (usedCookie) assertCsrf(req, { usedCookie: true });
 
-      const result = await this.service.refresh(refreshToken, this.#device(req));
+      const result = await this.service.refresh(refreshToken, deviceInfo(req));
       const { refreshToken: _omitted, ...body } = result ?? {};
       if (result?.refreshToken) {
         const { csrfToken } = setSessionCookies(res, { refreshToken: result.refreshToken });
@@ -93,10 +75,10 @@ class AuthEmployeeController {
 
   async forgotPassword(req, res, next) {
     try {
-      const payload = check(forgotPasswordSchema, req, res);
+      const payload = check(forgotPasswordSchema, req.body, req, res);
       if (!payload) return;
       const result = await this.service.forgotPassword(payload.email, {
-        ...this.#device(req),
+        ...deviceInfo(req),
         ...telemetryFrom(payload),
         turnstileToken: payload.turnstileToken,
         requestPath: requestPath(req),
@@ -107,11 +89,11 @@ class AuthEmployeeController {
 
   async resetPassword(req, res, next) {
     try {
-      const payload = check(resetPasswordSchema, req, res);
+      const payload = check(resetPasswordSchema, req.body, req, res);
       if (!payload) return;
       const { token, newPassword, turnstileToken } = payload;
       const result = await this.service.resetPassword(token, newPassword, {
-        ...this.#device(req),
+        ...deviceInfo(req),
         ...telemetryFrom(payload),
         turnstileToken,
         requestPath: requestPath(req),
@@ -120,16 +102,6 @@ class AuthEmployeeController {
     } catch (err) { next(err); }
   }
 
-  #device(req) {
-    return {
-      ip: resolveClientIp(req),
-      requestId: req.requestId ?? null,
-      userAgent: typeof req.headers['user-agent'] === 'string'
-        ? req.headers['user-agent'].slice(0, 512)
-        : null,
-      audience: req.headers['x-audience'] ?? 'web',
-    };
-  }
 }
 
 module.exports = { AuthEmployeeController, authEmployeeController: new AuthEmployeeController() };

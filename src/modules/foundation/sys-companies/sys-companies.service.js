@@ -2,8 +2,9 @@
 
 const { HttpError, RECORD_STATUS } = require('../internal');
 const { usersService } = require('../users/users.service');
+const { tokensService } = require('../tokens/tokens.service');
 const { employeesService } = require('../employees/employees.service');
-const { paginationOptions } = require('../query.utils');
+const { paginationOptions, positiveInteger } = require('../query.utils');
 const { presentPlatformUser } = require('../users/users.service');
 const { presentEmployee } = require('../employees/employees.service');
 const { ACCOUNT_TYPE } = require('../foundation.constants');
@@ -11,12 +12,6 @@ const { getMetrics } = require('../context');
 const { remembered, invalidatePrefix, queryHash } = require('../runtime-cache');
 
 const COMPANY_STATUSES = [RECORD_STATUS.ACTIVE, RECORD_STATUS.INACTIVE, RECORD_STATUS.ARCHIVED];
-
-function positiveInteger(value, field) {
-  const n = typeof value === 'number' ? value : Number(value);
-  if (!Number.isSafeInteger(n) || n < 1) throw HttpError.badRequest(`${field} must be a positive integer`);
-  return n;
-}
 
 class PlatformCompaniesService {
   async list(query = {}) {
@@ -82,7 +77,8 @@ class PlatformCompaniesService {
     if (!COMPANY_STATUSES.includes(status)) {
       throw HttpError.badRequest(`status must be one of: ${COMPANY_STATUSES.join(', ')}`);
     }
-    const updated = await usersService.repository.changeStatus(owner.id, status, actorId);
+    const updated = await usersService.changeStatus(owner.id, status, actorId);
+    if (status !== RECORD_STATUS.ACTIVE) await tokensService.revokeAllSessions(owner.id);
     invalidatePrefix('sys:companies:');
     invalidatePrefix(`sys:company:${owner.id}`);
     return updated;
@@ -91,7 +87,8 @@ class PlatformCompaniesService {
   /** Baja lógica: conserva historial y datos de la empresa. */
   async remove(id, actorId) {
     const owner = await this.#getOwner(id);
-    const removed = await usersService.repository.softDelete(owner.id, actorId);
+    const removed = await usersService.softDelete(owner.id, actorId);
+    await tokensService.revokeAllSessions(owner.id);
     invalidatePrefix('sys:companies:');
     invalidatePrefix(`sys:company:${owner.id}`);
     return removed;

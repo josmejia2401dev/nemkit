@@ -1,4 +1,5 @@
 'use strict';
+const { escapeRegex } = require('../../query.utils');
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../../internal');
 const { SecurityCountryRepository } = require('./security-country.repository');
@@ -30,7 +31,7 @@ class SecurityCountryService extends BaseService {
       filter.status = query.status;
     }
     const search = typeof query.search === 'string' && query.search.trim()
-      ? { value: query.search.trim(), fields: ['code', 'name', 'notes'] }
+      ? { value: escapeRegex(query.search.trim()), fields: ['code', 'name', 'notes'] }
       : null;
 
     const key = `security:countries:list:${queryHash({ page, limit, filter, search })}`;

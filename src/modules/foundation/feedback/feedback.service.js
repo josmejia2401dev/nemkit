@@ -1,4 +1,5 @@
 'use strict';
+const { escapeRegex } = require('../query.utils');
 
 const { BaseService, HttpError, UniqueNumberUtil } = require('../internal');
 const { FeedbackRepository } = require('./feedback.repository');
@@ -86,7 +87,7 @@ class FeedbackService extends BaseService {
       filter.type = query.type;
     }
     const search = typeof query.search === 'string' && query.search.trim()
-      ? { value: query.search.trim(), fields: ['title', 'description'] }
+      ? { value: escapeRegex(query.search.trim()), fields: ['title', 'description'] }
       : null;
 
     return this.filterAndPaginate(filter, {

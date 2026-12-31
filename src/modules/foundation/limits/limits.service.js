@@ -18,6 +18,7 @@ const {
 } = require('./limits.validator');
 
 const catalogCache = new WeakMap();
+const RESERVATION_LEASE_MS = 5 * 60 * 1000;
 
 /** Catálogo validado y cacheado por identidad del objeto inyectado. */
 function planCatalog() {
@@ -236,9 +237,21 @@ class LimitsService {
   /** Incrementa la reserva temporal de un límite total y devuelve el total reservado. */
   async #reserveTotalSlot(_id, limitKey) {
     const path = `limitUsage.reservations.${limitKey}`;
+    const reservedAtPath = `limitUsage.reservedAt.${limitKey}`;
+    const cutoff = new Date(Date.now() - RESERVATION_LEASE_MS);
+    await User.collection.updateOne(
+      {
+        _id,
+        $or: [
+          { [reservedAtPath]: { $lt: cutoff } },
+          { [path]: { $gt: 0 }, [reservedAtPath]: null },
+        ],
+      },
+      { $set: { [path]: 0, [reservedAtPath]: null } },
+    );
     const updated = await User.collection.findOneAndUpdate(
       { _id },
-      { $inc: { [path]: 1 } },
+      { $inc: { [path]: 1 }, $set: { [reservedAtPath]: new Date() } },
       { returnDocument: 'after', projection: { [path]: 1 } },
     );
     const document = updated && typeof updated === 'object' && 'value' in updated ? updated.value : updated;

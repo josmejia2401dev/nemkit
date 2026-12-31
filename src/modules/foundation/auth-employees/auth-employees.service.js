@@ -2,15 +2,16 @@
 
 const crypto = require('crypto');
 const { HttpError, comparePassword, sha256, validatePassword } = require('../internal');
-const { getEnv, getLogger, getJwtManager } = require('../context');
+const { getLogger, getJwtManager } = require('../context');
 const { employeesService } = require('../employees/employees.service');
 const { usersService } = require('../users/users.service');
 const { tokensService } = require('../tokens/tokens.service');
 const { blockedEmailService } = require('../security/blocked-emails/blocked-emails.service');
 const { sendPasswordResetEmail } = require('../auth-reset/password-reset.email');
 const { blockedIpService } = require('../security/blocked-ips/blocked-ips.service');
-const { registrationSecurity } = require('../security/guards/registration-security.service');
+const { registrationSecurity: accessSecurity } = require('../security/guards/registration-security.service');
 const { passwordResetSecurity } = require('../security/guards/password-reset-security');
+const { attemptContext } = require('../auth-context');
 const { normalizeEmail, emailDomain } = require('../security/shared/security.utils');
 const { EMPLOYEE_ROLE_TO_USER_ROLES, EMPLOYEE_STATUS } = require('../foundation.constants');
 
@@ -25,19 +26,11 @@ const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
  */
 class AuthEmployeeService {
   async login(email, password, deviceInfo = {}) {
-    const attempt = await registrationSecurity.assertAllowed({
+    const attempt = await accessSecurity.assertAllowed(attemptContext(deviceInfo, {
       email,
-      ip: deviceInfo.ip,
-      userAgent: deviceInfo.userAgent,
-      turnstileToken: deviceInfo.turnstileToken,
-      country: deviceInfo.country,
-      countrySource: deviceInfo.countrySource,
-      region: deviceInfo.region,
-      locale: deviceInfo.locale,
-      timezone: deviceInfo.timezone,
       requestPath: '/foundation/auth/employees/login',
       eventType: 'login',
-    });
+    }));
 
     try {
       const normalized = String(email ?? '').trim().toLowerCase();
@@ -46,11 +39,6 @@ class AuthEmployeeService {
         getLogger().warn('Employee login failed', { found: false });
         throw HttpError.unauthorized('Invalid credentials');
       }
-      if (employee.recordStatus !== 'active' || employee.status !== EMPLOYEE_STATUS.ACTIVE) {
-        throw HttpError.forbidden('Employee account inactive');
-      }
-      await assertNotSecurityBlocked(employee.email, deviceInfo.ip);
-
       if (employee.security?.lockedUntil && new Date(employee.security.lockedUntil) > new Date()) {
         getLogger().warn('Employee login rejected for temporarily locked account', {
           employeeId: employee.id,
@@ -60,7 +48,8 @@ class AuthEmployeeService {
 
       const valid = await comparePassword(password, employee.passwordHash);
       if (!valid) {
-        const attempts = (employee.security?.loginAttempts ?? 0) + 1;
+        const updated = await employeesService.incrementLoginAttempts(employee.id);
+        const attempts = updated?.security?.loginAttempts ?? 0;
         if (attempts >= MAX_LOGIN_ATTEMPTS) {
           const lockedAt = new Date();
           const lockedUntil = new Date(lockedAt.getTime() + LOCK_DURATION_MS);
@@ -85,6 +74,11 @@ class AuthEmployeeService {
         throw HttpError.unauthorized('Invalid credentials');
       }
 
+      if (employee.recordStatus !== 'active' || employee.status !== EMPLOYEE_STATUS.ACTIVE) {
+        throw HttpError.forbidden('Employee account inactive');
+      }
+      await assertNotSecurityBlocked(employee.email, deviceInfo.ip);
+
       await employeesService.updateLoginSecurity(employee.id, {
         'security.loginAttempts': 0,
         'security.lockedUntil': null,
@@ -92,7 +86,7 @@ class AuthEmployeeService {
       });
 
       const { accessToken, refreshToken } = await this.#createTokens(employee, deviceInfo);
-      await registrationSecurity.recordAllowed(attempt, employee.id);
+      await accessSecurity.recordAllowed(attempt, employee.id);
       return {
         user: this.#publicEmployee(employee),
         company: await this.#company(employee.userId),
@@ -100,7 +94,7 @@ class AuthEmployeeService {
         refreshToken,
       };
     } catch (error) {
-      await registrationSecurity.recordFailedLogin(attempt, error);
+      await accessSecurity.recordFailedLogin(attempt, error);
       throw error;
     }
   }
@@ -109,10 +103,13 @@ class AuthEmployeeService {
     let payload;
     try { payload = getJwtManager().verifyRefreshToken(refreshTokenStr); }
     catch { throw HttpError.unauthorized('Invalid refresh token'); }
+    if (payload.type !== 'employee') throw HttpError.unauthorized('Invalid refresh token');
 
     const oldId = Number(payload.jti);
     const existing = await tokensService.validateSession(oldId);
-    if (!existing) throw HttpError.unauthorized('Session expired or revoked');
+    if (!existing || Number(existing.userId) !== Number(payload.id)) {
+      throw HttpError.unauthorized('Session expired or revoked');
+    }
 
     const employee = await employeesService.findByIdWithPassword(payload.id);
     if (!employee || employee.recordStatus !== 'active' || employee.status !== EMPLOYEE_STATUS.ACTIVE) {
@@ -131,25 +128,17 @@ class AuthEmployeeService {
   }
 
   async forgotPassword(email, deviceInfo = {}) {
-    const attempt = await passwordResetSecurity.assertAllowed({
+    const attempt = await passwordResetSecurity.assertAllowed(attemptContext(deviceInfo, {
       email,
-      ip: deviceInfo.ip ?? null,
-      userAgent: deviceInfo.userAgent ?? null,
-      turnstileToken: deviceInfo.turnstileToken,
-      country: deviceInfo.country,
-      countrySource: deviceInfo.countrySource,
-      region: deviceInfo.region,
-      locale: deviceInfo.locale,
-      timezone: deviceInfo.timezone,
       requestPath: deviceInfo.requestPath ?? '/foundation/auth/employees/forgot-password',
       eventType: 'password_reset',
-    });
+    }));
 
     try {
       const normalizedEmail = normalizeEmail(email);
       const employee = await employeesService.findByEmailWithPassword(normalizedEmail);
       if (!employee) {
-        await registrationSecurity.recordAllowed(attempt, null);
+        await accessSecurity.recordAllowed(attempt, null);
         getLogger().info('Employee password reset requested', { found: false, emailSent: false });
         return { message: 'If the email exists, a reset link has been sent' };
       }
@@ -185,31 +174,20 @@ class AuthEmployeeService {
         });
       }
 
-      const response = { message: 'If the email exists, a reset link has been sent' };
-      if (getEnv().NODE_ENV === 'development') response.resetToken = resetToken;
-      await registrationSecurity.recordAllowed(attempt, employee.id);
-      return response;
+      await accessSecurity.recordAllowed(attempt, employee.id);
+      return { message: 'If the email exists, a reset link has been sent' };
     } catch (error) {
-      await registrationSecurity.recordFailedPasswordReset(attempt, error);
+      await accessSecurity.recordFailedPasswordReset(attempt, error);
       throw error;
     }
   }
 
   async resetPassword(token, newPassword, deviceInfo = {}) {
     if (!token || !newPassword) throw HttpError.badRequest('Token and new password are required');
-    const attempt = await passwordResetSecurity.assertAllowed({
-      email: null,
-      ip: deviceInfo.ip ?? null,
-      userAgent: deviceInfo.userAgent ?? null,
-      turnstileToken: deviceInfo.turnstileToken,
-      country: deviceInfo.country,
-      countrySource: deviceInfo.countrySource,
-      region: deviceInfo.region,
-      locale: deviceInfo.locale,
-      timezone: deviceInfo.timezone,
+    const attempt = await passwordResetSecurity.assertAllowed(attemptContext(deviceInfo, {
       requestPath: deviceInfo.requestPath ?? '/foundation/auth/employees/reset-password',
       eventType: 'password_reset',
-    });
+    }));
     try {
       const passwordError = validatePassword(newPassword);
       if (passwordError) throw HttpError.badRequest(passwordError);
@@ -237,10 +215,10 @@ class AuthEmployeeService {
         'security.lockedUntil': null,
       });
       await tokensService.revokeAllSessions(employee.id);
-      await registrationSecurity.recordAllowed(attempt, employee.id);
+      await accessSecurity.recordAllowed(attempt, employee.id);
       return { message: 'Password reset successful' };
     } catch (error) {
-      await registrationSecurity.recordFailedPasswordReset(attempt, error);
+      await accessSecurity.recordFailedPasswordReset(attempt, error);
       throw error;
     }
   }

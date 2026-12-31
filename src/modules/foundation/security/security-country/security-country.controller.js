@@ -3,7 +3,8 @@
 const { success, created, paginated } = require('../../internal');
 const { securityCountryService } = require('./security-country.service');
 const { countryCreateSchema, countryUpdateSchema, countryBulkSchema } = require('./security-country.validator');
-const { payload } = require('../shared/security.payload');
+
+const { check } = require('../../validate-request');
 
 class SecurityCountryController {
 async listCountries(req, res, next) {
@@ -25,7 +26,7 @@ async countryCatalog(_req, res, next) {
 
 async createCountry(req, res, next) {
     try {
-      const data = payload(countryCreateSchema, req, res);
+      const data = check(countryCreateSchema, req.body, req, res);
       if (!data) return;
       const result = await securityCountryService.createMany(data, req.user.id);
       return created(res, result, 'Países permitidos guardados');
@@ -36,7 +37,7 @@ async createCountry(req, res, next) {
 
 async updateCountry(req, res, next) {
     try {
-      const data = payload(countryUpdateSchema, req, res);
+      const data = check(countryUpdateSchema, req.body, req, res);
       if (!data) return;
       const before = await securityCountryService.findById(req.params.id);
       const country = await securityCountryService.updateEntry(req.params.id, data, req.user.id);
@@ -48,7 +49,7 @@ async updateCountry(req, res, next) {
 
 async bulkCountries(req, res, next) {
     try {
-      const data = payload(countryBulkSchema, req, res);
+      const data = check(countryBulkSchema, req.body, req, res);
       if (!data) return;
       const result = await securityCountryService.bulk(data, req.user.id);
       return success(res, result, 'Países permitidos actualizados');

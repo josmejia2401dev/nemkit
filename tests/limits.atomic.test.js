@@ -71,6 +71,12 @@ function matchesFilter(doc, filter) {
       if (Object.prototype.hasOwnProperty.call(condition, '$lte')) {
         if (typeof value !== 'number' || value > condition.$lte) return false;
       }
+      if (Object.prototype.hasOwnProperty.call(condition, '$lt')) {
+        if (value === undefined || value === null || !(value < condition.$lt)) return false;
+      }
+      if (Object.prototype.hasOwnProperty.call(condition, '$gt')) {
+        if (value === undefined || value === null || !(value > condition.$gt)) return false;
+      }
       return true;
     }
     return value === condition;
@@ -266,5 +272,32 @@ test('consume y release operan de forma atómica solo sobre límites mensuales',
     await service.release(7, 'products', 1);
     await service.consume(7, 'unknown', 1);
     assert.equal(collection.calls.length, callsBeforeNoop);
+  });
+});
+
+test('withLimitSlot total libera una reserva abandonada más antigua que el lease', async () => {
+  const stale = freeUser({
+    reservations: { products: 2 },
+    reservedAt: { products: new Date(Date.now() - 10 * 60 * 1000) },
+  });
+  await withUserDoc(stale, async () => {
+    const service = new LimitsService();
+    productCount = 0;
+    assert.equal(await service.withLimitSlot(7, 'products', async () => 'ok'), 'ok');
+    assert.equal(stale.limitUsage.reservations.products, 0);
+  });
+
+  const fresh = freeUser({
+    reservations: { products: 2 },
+    reservedAt: { products: new Date() },
+  });
+  await withUserDoc(fresh, async () => {
+    const service = new LimitsService();
+    productCount = 0;
+    await assert.rejects(
+      () => service.withLimitSlot(7, 'products', async () => 'no'),
+      (error) => error.statusCode === 409 && error.code === 'PLAN_LIMIT_REACHED',
+    );
+    assert.equal(fresh.limitUsage.reservations.products, 2);
   });
 });

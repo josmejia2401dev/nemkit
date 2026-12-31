@@ -9,14 +9,8 @@ const {
   summaryQuerySchema,
 } = require('./cash-withdrawals.validator');
 
-function check(schema, data, req, res) {
-  const result = schema.check(data ?? {}, req);
-  if (result.errorResponse) {
-    res.status(400).json(result.errorResponse);
-    return null;
-  }
-  return result.sanitized;
-}
+
+const { check } = require('../validate-request');
 
 class CashWithdrawalsController {
   async list(req, res, next) {

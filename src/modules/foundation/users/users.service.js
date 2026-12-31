@@ -1,6 +1,6 @@
 'use strict';
 
-const { BaseService, HttpError, hashPassword, UniqueNumberUtil, RECORD_STATUS, validatePassword } = require('../internal');
+const { BaseService, HttpError, hashPassword, UniqueNumberUtil } = require('../internal');
 const { UsersRepository } = require('./users.repository');
 const { ACCOUNT_TYPE } = require('../foundation.constants');
 
@@ -68,89 +68,13 @@ class UsersService extends BaseService {
     }
   }
 
-  async createEmployeeAccount(payload, actorId, session) {
-    const email = String(payload.email ?? '').trim().toLowerCase();
-    const fullName = String(payload.fullName ?? '').trim();
-    if (!email || !fullName) throw HttpError.badRequest('Employee name and email are required');
-    const invalidPassword = validatePassword(payload.password, { email, fullName });
-    if (invalidPassword) throw HttpError.badRequest(invalidPassword);
-    if (!Number.isInteger(payload.userId) || payload.userId < 1) {
-      throw HttpError.badRequest('userId must be a positive integer');
-    }
-    if (!Number.isInteger(payload.employeeId) || payload.employeeId < 1) {
-      throw HttpError.badRequest('employeeId must be a positive integer');
-    }
-    if (!Array.isArray(payload.roles) || payload.roles.length === 0) {
-      throw HttpError.badRequest('At least one user role is required');
-    }
-
-    const passwordHash = await hashPassword(payload.password);
-    try {
-      return await this.repository.createEmployeeAccount({
-        _id: UniqueNumberUtil.generateRaw(),
-        fullName,
-        email,
-        passwordHash,
-        roles: payload.roles,
-        accountType: ACCOUNT_TYPE.EMPLOYEE,
-        userId: payload.userId,
-        employeeId: payload.employeeId,
-        emailVerified: true,
-        security: { mustChangePassword: false },
-      }, actorId, session);
-    } catch (error) {
-      if (error?.code === 11000) throw HttpError.conflict('Email already registered');
-      throw error;
-    }
-  }
-
-  async updateEmployeeAccount(id, data, actorId, session) {
-    const update = {};
-    if (data.roles !== undefined) {
-      if (!Array.isArray(data.roles) || data.roles.length === 0) {
-        throw HttpError.badRequest('At least one user role is required');
-      }
-      update.roles = data.roles;
-    }
-    if (data.recordStatus !== undefined) {
-      if (!Object.values(RECORD_STATUS).includes(data.recordStatus)) {
-        throw HttpError.badRequest('Invalid user status');
-      }
-      update.recordStatus = data.recordStatus;
-    }
-    if (!Object.keys(update).length) return null;
-    return this.repository.updateEmployeeAccount(id, update, actorId, session);
-  }
-
-  findAvailableEmployeeByEmail(email, session = null) {
-    return this.repository.findAvailableEmployeeByEmail(String(email ?? '').trim().toLowerCase(), session);
-  }
-
-  async associateUnassignedEmployee(id, association, actorId, session) {
-    const user = await this.repository.associateUnassignedEmployee(id, {
-      accountType: ACCOUNT_TYPE.EMPLOYEE,
-      recordStatus: RECORD_STATUS.ACTIVE,
-      userId: association.userId,
-      employeeId: association.employeeId,
-      roles: association.roles,
-    }, actorId, session);
-    if (!user) throw HttpError.conflict('This account is no longer available for association');
-    return user;
-  }
-
-  async disassociateEmployee(id, userId, employeeId, actorId, session) {
-    const user = await this.repository.disassociateEmployee(id, userId, employeeId, actorId, session);
-    if (!user) throw HttpError.conflict('This employee account is no longer associated with this company');
-    return user;
-  }
-
   findByEmail(email) { return this.repository.findByEmail(email); }
   findByEmailWithVerification(email) { return this.repository.findByEmailWithVerification(email); }
   findByIdWithPassword(id) { return this.repository.findByIdWithPassword(id); }
   findByResetToken(token) { return this.repository.findByResetToken(token); }
   updateLoginSecurity(id, data) { return this.repository.updateLoginSecurity(id, data); }
+  incrementLoginAttempts(id) { return this.repository.incrementLoginAttempts(id); }
   setEmailVerification(id, data) { return this.repository.setEmailVerification(id, data); }
-  clearEmailVerification(id) { return this.repository.clearEmailVerification(id); }
   markEmailVerified(id) { return this.repository.markEmailVerified(id); }
   incrementVerificationAttempts(id) { return this.repository.incrementVerificationAttempts(id); }
 

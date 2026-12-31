@@ -4,6 +4,7 @@ const { RequestContext, RECORD_STATUS, HttpError } = require('../internal');
 const { usersService } = require('../users/users.service');
 const { scopeEmployee } = require('./employees.middleware');
 
+// Tras el guard: `id` y `userId` son la empresa; `actorId`, quien actúa.
 async function scopeCompany(req) {
   const actorId = req.user.id;
   const account = await usersService.findById(actorId);

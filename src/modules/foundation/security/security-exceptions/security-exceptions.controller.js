@@ -3,7 +3,8 @@
 const { success, created, paginated } = require('../../internal');
 const { securityExceptionService } = require('./security-exceptions.service');
 const { exceptionCreateSchema, exceptionUpdateSchema } = require('./security-exceptions.validator');
-const { payload } = require('../shared/security.payload');
+
+const { check } = require('../../validate-request');
 
 class SecurityExceptionsController {
 async listExceptions(req, res, next) {
@@ -17,7 +18,7 @@ async listExceptions(req, res, next) {
 
 async createException(req, res, next) {
     try {
-      const data = payload(exceptionCreateSchema, req, res);
+      const data = check(exceptionCreateSchema, req.body, req, res);
       if (!data) return;
       const entry = await securityExceptionService.createEntry(data, req.user.id);
       return created(res, entry, 'Excepción creada');
@@ -28,7 +29,7 @@ async createException(req, res, next) {
 
 async updateException(req, res, next) {
     try {
-      const data = payload(exceptionUpdateSchema, req, res);
+      const data = check(exceptionUpdateSchema, req.body, req, res);
       if (!data) return;
       const before = await securityExceptionService.findById(req.params.id);
       const entry = await securityExceptionService.updateEntry(req.params.id, data, req.user.id);

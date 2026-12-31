@@ -5,7 +5,7 @@ const {
   HttpError,
   RECORD_STATUS,
 } = require('../internal');
-const { paginationOptions } = require('../query.utils');
+const { paginationOptions, escapeRegex } = require('../query.utils');
 const { limitsService } = require('../limits/limits.service');
 const { CustomersRepository } = require('./customers.repository');
 const {
@@ -128,7 +128,7 @@ class CustomersService extends BaseService {
   async options(userId, query = {}) {
     const includeSystem = query.includeSystem === true;
     if (includeSystem) await this.ensureFinalConsumer(userId);
-    const search = query.search ? String(query.search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null;
+    const search = query.search ? escapeRegex(String(query.search)) : null;
     const rows = await this.repository.findOptions(userId, search, includeSystem);
     return rows.map((row) => ({
       id: row._id,

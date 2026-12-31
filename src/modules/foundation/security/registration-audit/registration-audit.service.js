@@ -1,4 +1,6 @@
 'use strict';
+const { paginationOptions } = require('../../query.utils');
+const { CSV_HEADER, csvRow } = require('./registration-audit.csv');
 
 const { BaseService, HttpError } = require('../../internal');
 const { RegistrationAuditRepository } = require('./registration-audit.repository');
@@ -28,11 +30,10 @@ class RegistrationAuditService extends BaseService {
   }
 
   async list(query = {}) {
-    const page = Math.max(1, parseInt(query.page, 10) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || 20));
+    const { page, limit, search: escapedSearch } = paginationOptions(query);
     const filter = this.#buildFilter(query);
-    const search = typeof query.search === 'string' && query.search.trim()
-      ? { value: query.search.trim(), fields: ['email', 'ip', 'reasonDetail'] }
+    const search = escapedSearch
+      ? { value: escapedSearch, fields: ['email', 'ip', 'reasonDetail'] }
       : null;
 
     const result = await this.filterAndPaginate(filter, { page, limit, sort: { createdAt: -1 }, search });
@@ -92,28 +93,9 @@ class RegistrationAuditService extends BaseService {
   async exportCsv(query = {}) {
     const filter = this.#buildFilter(query);
     const rows = await this.repository.exportRows(filter, MAX_EXPORT);
-    const header = [
-      'fecha', 'evento', 'decision', 'motivo', 'detalle', 'correo', 'dominio',
-      'ip', 'subred', 'pais', 'captcha', 'senales', 'estado_revision',
-    ];
-    const lines = [header.join(',')];
+    const lines = [CSV_HEADER.join(',')];
     for (const rawRow of rows) {
-      const row = withDefaults(rawRow);
-      lines.push([
-        row.createdAt ? new Date(row.createdAt).toISOString() : '',
-        row.eventType ?? AUDIT_EVENT.REGISTRATION,
-        row.decision ?? '',
-        row.reasonCode ?? '',
-        row.reasonDetail ?? '',
-        row.email ?? '',
-        row.emailDomain ?? '',
-        row.ip ?? '',
-        row.subnet ?? '',
-        row.country ?? '',
-        row.captchaRequired ? (row.captchaSuccess ? 'ok' : row.captchaError ?? 'fallido') : 'no exigido',
-        Array.isArray(row.signals) ? row.signals.join('|') : '',
-        row.reviewStatus ?? REVIEW_STATUS.PENDING,
-      ].map(csvCell).join(','));
+      lines.push(csvRow(withDefaults(rawRow)));
     }
     return { rows: rows.length, truncated: rows.length >= MAX_EXPORT, csv: lines.join('\n') };
   }
@@ -615,12 +597,6 @@ function withDefaults(row) {
     blockNotes: row.blockNotes ?? '',
     blockRefs: Array.isArray(row.blockRefs) ? row.blockRefs : [],
   };
-}
-
-/** Escapa una celda CSV: comillas dobles y separadores. */
-function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 module.exports = { RegistrationAuditService, registrationAuditService: new RegistrationAuditService() };

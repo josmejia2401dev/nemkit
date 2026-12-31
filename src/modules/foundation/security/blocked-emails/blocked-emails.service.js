@@ -1,4 +1,5 @@
 'use strict';
+const { escapeRegex } = require('../../query.utils');
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../../internal');
 const { getLogger } = require('../../context');
@@ -46,7 +47,7 @@ class BlockedEmailService extends BaseService {
       filter.status = query.status;
     }
     const search = typeof query.search === 'string' && query.search.trim()
-      ? { value: query.search.trim(), fields: ['value', 'notes'] }
+      ? { value: escapeRegex(query.search.trim()), fields: ['value', 'notes'] }
       : null;
 
     const key = `security:blocked-emails:list:${queryHash({ page, limit, filter, search })}`;

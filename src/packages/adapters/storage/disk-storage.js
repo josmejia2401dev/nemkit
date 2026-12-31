@@ -139,7 +139,8 @@ class DiskStorage extends StorageEngine {
 
   #resolve(key) {
     const resolved = path.resolve(this.#basePath, key);
-    if (!resolved.startsWith(this.#basePath)) {
+    const prefix = this.#basePath.endsWith(path.sep) ? this.#basePath : this.#basePath + path.sep;
+    if (resolved !== this.#basePath && !resolved.startsWith(prefix)) {
       throw new Error('DiskStorage: directory traversal detected');
     }
     return resolved;
@@ -151,18 +152,26 @@ class DiskStorage extends StorageEngine {
 
   async #writeStream(filePath, readable) {
     let size = 0;
+    let aborted = null;
+    const maxFileSize = this.#maxFileSize;
     const writable = fs.createWriteStream(filePath);
     const counter = new Transform({
       transform(chunk, _enc, cb) {
         size += chunk.length;
+        if (size > maxFileSize) {
+          aborted = new Error(`DiskStorage: file exceeds max size (${maxFileSize} bytes)`);
+          cb(aborted);
+          return;
+        }
         this.push(chunk);
         cb();
       },
     });
-    await pipeline(readable, counter, writable);
-    if (size > this.#maxFileSize) {
-      await fs.promises.unlink(filePath);
-      throw new Error(`DiskStorage: file exceeds max size (${this.#maxFileSize} bytes)`);
+    try {
+      await pipeline(readable, counter, writable);
+    } catch (error) {
+      await fs.promises.unlink(filePath).catch(() => {});
+      throw aborted ?? error;
     }
     return size;
   }

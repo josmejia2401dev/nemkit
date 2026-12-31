@@ -3,7 +3,8 @@
 const { success, paginated } = require('../../internal');
 const { registrationAuditService } = require('./registration-audit.service');
 const { attemptUpdateSchema, attemptBlockSchema, attemptBulkBlockSchema, attemptPurgeSchema } = require('./registration-audit.validator');
-const { payload } = require('../shared/security.payload');
+
+const { check } = require('../../validate-request');
 
 class RegistrationAuditController {
 async listRegistrations(req, res, next) {
@@ -38,7 +39,7 @@ async registrationStats(req, res, next) {
 
 async reviewRegistration(req, res, next) {
     try {
-      const data = payload(attemptUpdateSchema, req, res);
+      const data = check(attemptUpdateSchema, req.body, req, res);
       if (!data) return;
       const { before, after } = await registrationAuditService.review(
         req.params.id,
@@ -53,7 +54,7 @@ async reviewRegistration(req, res, next) {
 
 async blockRegistration(req, res, next) {
     try {
-      const data = payload(attemptBlockSchema, req, res);
+      const data = check(attemptBlockSchema, req.body, req, res);
       if (!data) return;
       const result = await registrationAuditService.blockOne(
         req.params.id,
@@ -77,7 +78,7 @@ async unblockRegistration(req, res, next) {
 
 async bulkBlockRegistrations(req, res, next) {
     try {
-      const data = payload(attemptBulkBlockSchema, req, res);
+      const data = check(attemptBulkBlockSchema, req.body, req, res);
       if (!data) return;
       const result = await registrationAuditService.bulkBlock(data, req.user.id);
       return success(res, result, 'Indicadores bloqueados');
@@ -88,7 +89,7 @@ async bulkBlockRegistrations(req, res, next) {
 
 async purgeRegistrations(req, res, next) {
     try {
-      const data = payload(attemptPurgeSchema, req, res);
+      const data = check(attemptPurgeSchema, req.body, req, res);
       if (!data) return;
       const result = await registrationAuditService.purge(data);
       return success(res, result, 'Intentos eliminados');

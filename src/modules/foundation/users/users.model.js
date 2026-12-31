@@ -55,6 +55,9 @@ const UserSchema = applyPlatformSchema({
     // límites `total` viven en counters en vivo; estas reservas evitan que
     // peticiones concurrentes sobrepasen el cupo.
     reservations: { type: mongoose.Schema.Types.Mixed, default: {} },
+    // Marca de la última reserva por límite; una reserva más antigua que el
+    // lease se considera abandonada por un proceso caído.
+    reservedAt: { type: mongoose.Schema.Types.Mixed, default: {} },
   },
   // Usuario dueño de la empresa asociada; null para cuentas sin empresa.
   userId:       { type: Number, default: null, index: true },

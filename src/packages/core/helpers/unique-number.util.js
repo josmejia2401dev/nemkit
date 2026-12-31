@@ -162,7 +162,7 @@ class UniqueNumberUtil {
 
     let randomStr = '';
     for (let i = 0; i < RANDOM_LEN; i++) {
-      randomStr += ENCODING[Math.floor(Math.random() * ENCODING_LEN)];
+      randomStr += ENCODING[randomInt(ENCODING_LEN)];
     }
 
     return timeStr + randomStr;

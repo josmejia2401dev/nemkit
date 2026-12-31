@@ -4,14 +4,8 @@ const { success, paginated } = require('../internal');
 const { paymentsService } = require('./payments.service');
 const { listQuerySchema, paymentIdSchema } = require('./payments.validator');
 
-function check(schema, data, req, res) {
-  const result = schema.check(data ?? {}, req);
-  if (result.errorResponse) {
-    res.status(400).json(result.errorResponse);
-    return null;
-  }
-  return result.sanitized;
-}
+
+const { check } = require('../validate-request');
 
 function tenantId(req) {
   return req.user?.userId ?? req.user?.id;

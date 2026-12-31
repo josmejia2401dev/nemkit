@@ -1,20 +1,12 @@
 'use strict';
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../internal');
-const { paginationOptions } = require('../query.utils');
+const { paginationOptions, positiveInteger } = require('../query.utils');
 const { getEnv } = require('../context');
 const { usersService } = require('../users/users.service');
 const { PaymentsRepository } = require('./payments.repository');
 const { paymentCreateSchema } = require('./payments.validator');
 const { PAYMENT_STATUS, PAYMENT_METHOD } = require('./payments.model');
-
-function positiveInteger(value, field) {
-  const number = typeof value === 'number' ? value : Number(value);
-  if (!Number.isSafeInteger(number) || number < 1) {
-    throw HttpError.badRequest(`${field} must be a positive integer`);
-  }
-  return number;
-}
 
 function normalizePhone(value) {
   return typeof value === 'string' ? value.trim() : '';

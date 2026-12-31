@@ -86,24 +86,28 @@ class EnvLoader {
       const key = line.slice(0, eqIndex).trim();
       let value = line.slice(eqIndex + 1).trim();
 
-      // Remove surrounding quotes
-      if ((value.startsWith('"') && value.endsWith('"')) ||
-          (value.startsWith("'") && value.endsWith("'"))) {
-        value = value.slice(1, -1);
-      }
-
-      // Handle multiline (value starts with quote but doesn't end)
-      if (value.startsWith('"') && !value.endsWith('"')) {
-        const parts = [value.slice(1)];
-        while (++i < lines.length) {
-          const nextLine = lines[i];
-          if (nextLine.trimEnd().endsWith('"')) {
-            parts.push(nextLine.trimEnd().slice(0, -1));
-            break;
+      // Comilla simple o doble en una línea, con comentario opcional al final.
+      const singleLine = value.match(/^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/)
+        ?? value.match(/^'([^']*)'\s*(?:#.*)?$/);
+      if (singleLine) {
+        value = singleLine[1];
+      } else {
+        // Handle multiline (value starts with quote but doesn't end)
+        if (value.startsWith('"') && !value.endsWith('"')) {
+          const parts = [value.slice(1)];
+          while (++i < lines.length) {
+            const nextLine = lines[i];
+            if (nextLine.trimEnd().endsWith('"')) {
+              parts.push(nextLine.trimEnd().slice(0, -1));
+              break;
+            }
+            parts.push(nextLine);
           }
-          parts.push(nextLine);
+          value = parts.join('\n');
+        } else if ((value.startsWith('"') && value.endsWith('"')) ||
+                   (value.startsWith("'") && value.endsWith("'"))) {
+          value = value.slice(1, -1);
         }
-        value = parts.join('\n');
       }
 
       // Remove inline comments (only if not inside quotes)

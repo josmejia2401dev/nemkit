@@ -46,6 +46,7 @@ class Queue extends EventEmitter {
   #delayTimer = null;
   #persistenceFile = null;
   #stats = { completed: 0, failed: 0 };
+  #destroyed = false;
 
   constructor(name, options = {}) {
     super();
@@ -122,6 +123,7 @@ class Queue extends EventEmitter {
   }
 
   destroy() {
+    this.#destroyed = true;
     this.#paused = true;
     this.#waiting = [];
     this.#active.clear();
@@ -188,10 +190,11 @@ class Queue extends EventEmitter {
     this.#persistState();
 
     try {
+      const run = Promise.resolve().then(() => this.#processor(job));
       if (this.#jobTimeoutMs > 0) {
-        await this.#withTimeout(this.#processor(job), this.#jobTimeoutMs);
+        await this.#withTimeout(run, this.#jobTimeoutMs);
       } else {
-        await this.#processor(job);
+        await run;
       }
       job.status = STATUS.COMPLETED;
       job.completedAt = Date.now();
@@ -200,7 +203,7 @@ class Queue extends EventEmitter {
     } catch (err) {
       job.error = err.message;
       const maxRetries = job.maxRetries ?? this.#maxRetries;
-      if (job.attempts < maxRetries) {
+      if (!this.#destroyed && job.attempts < maxRetries) {
         const delay = this.#retryDelayMs * Math.pow(this.#backoffMultiplier, job.attempts - 1);
         job.status = STATUS.WAITING;
         job.scheduledFor = Date.now() + delay;
@@ -219,6 +222,7 @@ class Queue extends EventEmitter {
     }
   }
 
+  /** El timeout libera la cola, pero no cancela el handler en curso. */
   #withTimeout(promise, ms) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`Job timeout after ${ms}ms`)), ms);
@@ -230,11 +234,16 @@ class Queue extends EventEmitter {
     if (!this.#persistenceFile) return;
     try {
       fs.mkdirSync(path.dirname(this.#persistenceFile), { recursive: true });
+      const pending = [...this.#waiting, ...this.#active].map((job) => (
+        job.status === STATUS.ACTIVE ? { ...job, status: STATUS.WAITING } : job
+      ));
       const state = {
-        waiting: this.#waiting,
+        waiting: pending,
         deadLetter: this.#deadLetter,
       };
-      fs.writeFileSync(this.#persistenceFile, JSON.stringify(state), 'utf8');
+      const tmpFile = `${this.#persistenceFile}.tmp`;
+      fs.writeFileSync(tmpFile, JSON.stringify(state), 'utf8');
+      fs.renameSync(tmpFile, this.#persistenceFile);
     } catch { /* Silent persist fallback */ }
   }
 

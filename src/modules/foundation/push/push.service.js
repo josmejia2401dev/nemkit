@@ -1,11 +1,14 @@
 'use strict';
 
 const crypto = require('crypto');
+const dns = require('dns');
 const webpush = require('web-push');
 const { HttpError } = require('../internal');
 const { getPushConfig, getLogger } = require('../context');
 const { PushRepository } = require('./push.repository');
+const { PushCampaignsRepository } = require('./push-campaigns.repository');
 const { PUSH_ACCOUNT_TYPES } = require('./push.model');
+const { isPublicIp } = require('../../../packages/core/security/ip');
 
 const MAX_DEVICES_PER_ACCOUNT = 20;
 const MAX_PUSH_PAYLOAD_BYTES = 3800;
@@ -107,6 +110,21 @@ function classifyDeliveryError(error) {
   };
 }
 
+async function endpointResolvesToPublicIp(endpoint) {
+  let hostname;
+  try {
+    hostname = new URL(endpoint).hostname.replace(/^\[|\]$/g, '');
+  } catch {
+    return false;
+  }
+  try {
+    const addresses = await dns.promises.lookup(hostname, { all: true });
+    return addresses.length > 0 && addresses.every(({ address }) => isPublicIp(address));
+  } catch {
+    return false;
+  }
+}
+
 async function runInBatches(items, batchSize, worker) {
   const results = [];
   for (let index = 0; index < items.length; index += batchSize) {
@@ -118,8 +136,9 @@ async function runInBatches(items, batchSize, worker) {
 }
 
 class PushService {
-  constructor(repository = new PushRepository()) {
+  constructor(repository = new PushRepository(), campaignsRepository = new PushCampaignsRepository()) {
     this.repository = repository;
+    this.campaignsRepository = campaignsRepository;
   }
 
   getConfig() {
@@ -210,29 +229,29 @@ class PushService {
     const actor = normalizeActor(actorInput);
     const page = query.page ?? DEFAULT_PAGE;
     const limit = query.limit ?? DEFAULT_LIMIT;
-    return this.repository.listInbox(actor, { page, limit });
+    return this.campaignsRepository.listInbox(actor, { page, limit });
   }
 
   async markInboxRead(actorInput, campaignId) {
     const actor = normalizeActor(actorInput);
-    const delivered = await this.repository.hasSentDelivery(actor, campaignId);
+    const delivered = await this.campaignsRepository.hasSentDelivery(actor, campaignId);
     if (!delivered) throw HttpError.notFound('Notification not found');
     const at = new Date();
-    const read = await this.repository.markInboxRead(actor, campaignId, at);
+    const read = await this.campaignsRepository.markInboxRead(actor, campaignId, at);
     return { campaignId, readAt: read?.readAt ?? at };
   }
 
   async markAllInboxRead(actorInput) {
     const actor = normalizeActor(actorInput);
-    return this.repository.markAllInboxRead(actor);
+    return this.campaignsRepository.markAllInboxRead(actor);
   }
 
   async deleteInboxItem(actorInput, campaignId) {
     const actor = normalizeActor(actorInput);
-    const delivered = await this.repository.hasSentDelivery(actor, campaignId);
+    const delivered = await this.campaignsRepository.hasSentDelivery(actor, campaignId);
     if (!delivered) throw HttpError.notFound('Notification not found');
     const deletedAt = new Date();
-    await this.repository.hideInboxItem(actor, campaignId, deletedAt);
+    await this.campaignsRepository.hideInboxItem(actor, campaignId, deletedAt);
     return { campaignId, deleted: true, deletedAt };
   }
 
@@ -296,7 +315,7 @@ class PushService {
       throw HttpError.badRequest('Notification payload is too large');
     }
 
-    const campaign = await this.repository.createCampaign({
+    const campaign = await this.campaignsRepository.createCampaign({
       title,
       body,
       url,
@@ -356,8 +375,8 @@ class PushService {
     const counts = { sent: 0, failed: 0, invalid: 0 };
     for (const outcome of outcomes) counts[outcome.status] += 1;
 
-    const updatedCampaign = await this.repository.updateCampaign(campaign.id, counts, actorId);
-    await this.repository.createDeliveries(
+    const updatedCampaign = await this.campaignsRepository.updateCampaign(campaign.id, counts, actorId);
+    await this.campaignsRepository.createDeliveries(
       outcomes.map((outcome) => ({ ...outcome, campaignId: campaign.id })),
       actorId,
     ).catch((dbError) => {
@@ -371,21 +390,21 @@ class PushService {
   }
 
   async listCampaigns(query = {}) {
-    return this.repository.listCampaigns({
+    return this.campaignsRepository.listCampaigns({
       page: query.page ?? DEFAULT_PAGE,
       limit: query.limit ?? DEFAULT_LIMIT,
     });
   }
 
   async getCampaign(campaignId) {
-    const campaign = await this.repository.findCampaignById(campaignId);
+    const campaign = await this.campaignsRepository.findCampaignById(campaignId);
     if (!campaign) throw HttpError.notFound('Campaign not found');
-    const deliveries = await this.repository.listDeliveriesByCampaign(campaignId);
+    const deliveries = await this.campaignsRepository.listDeliveriesByCampaign(campaignId);
     return { ...campaign, deliveries };
   }
 
   async deleteCampaign(campaignId, actorId = null) {
-    const campaign = await this.repository.deleteCampaign(campaignId, actorId);
+    const campaign = await this.campaignsRepository.deleteCampaign(campaignId, actorId);
     if (!campaign) throw HttpError.notFound('Campaign not found');
     return { id: campaign.id, deleted: true };
   }
@@ -424,6 +443,12 @@ class PushService {
         throw error;
       }
       return;
+    }
+
+    if (!(await endpointResolvesToPublicIp(device.endpoint))) {
+      const error = new Error('Push endpoint does not resolve to a public address');
+      error.code = 'ENDPOINT_NOT_PUBLIC';
+      throw error;
     }
 
     await webpush.sendNotification(

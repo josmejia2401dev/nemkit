@@ -1,4 +1,5 @@
 'use strict';
+const { escapeRegex } = require('../../query.utils');
 
 const { BaseService, HttpError, RECORD_STATUS } = require('../../internal');
 const { remembered, invalidate, invalidatePrefix, queryHash } = require('../../runtime-cache');
@@ -36,7 +37,7 @@ class BlockedIpService extends BaseService {
       filter.country = String(query.country).toUpperCase().slice(0, 2);
     }
     const search = typeof query.search === 'string' && query.search.trim()
-      ? { value: query.search.trim(), fields: ['value', 'notes'] }
+      ? { value: escapeRegex(query.search.trim()), fields: ['value', 'notes'] }
       : null;
 
     const key = `security:blocked-ips:list:${queryHash({ page, limit, filter, search })}`;

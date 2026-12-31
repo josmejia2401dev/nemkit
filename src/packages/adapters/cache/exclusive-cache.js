@@ -15,7 +15,7 @@ class ExclusiveCache {
 
   constructor(options = {}) {
     this.#options = options;
-    // Por requerimiento: arranca en DISK obligatoriamente
+    // Arranca en DISK; el paso a MEMORY solo ocurre con switchMode().
     this.#mode = CACHE_MODES.DISK;
     this.#initStore();
   }

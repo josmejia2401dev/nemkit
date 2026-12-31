@@ -6,6 +6,7 @@ const { tokensService } = require('../tokens/tokens.service');
 const { usersService } = require('../users/users.service');
 const { limitsService } = require('../limits/limits.service');
 const { remembered, invalidatePrefix, queryHash } = require('../runtime-cache');
+const { paginationOptions, positiveInteger } = require('../query.utils');
 const {
   EMPLOYEE_ROLE_TO_USER_ROLES,
   EMPLOYEE_ROLES,
@@ -17,21 +18,6 @@ const UPDATABLE_FIELDS = Object.freeze([
   'name', 'documentType', 'documentNumber', 'phone', 'role', 'hireDate', 'status', 'photo',
 ]);
 
-/** Validaciones ligeras compartidas con el controller. */
-function pagination(query = {}) {
-  const page = Math.max(1, parseInt(query.page, 10) || 1);
-  const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || 20));
-  return { page, limit };
-}
-function positiveInteger(value, field) {
-  const n = typeof value === 'number' ? value : Number(value);
-  if (!Number.isSafeInteger(n) || n < 1) throw HttpError.badRequest(`${field} must be a positive integer`);
-  return n;
-}
-function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 class EmployeesService extends BaseService {
   constructor() {
     super(new EmployeesRepository());
@@ -39,7 +25,7 @@ class EmployeesService extends BaseService {
   }
 
   async list(userId, query = {}) {
-    const { page, limit } = pagination(query);
+    const { page, limit, search } = paginationOptions(query);
     const filter = { userId, recordStatus: RECORD_STATUS.ACTIVE };
     const status = query.status ?? EMPLOYEE_STATUS.ACTIVE;
 
@@ -51,16 +37,12 @@ class EmployeesService extends BaseService {
       }
       filter.role = query.role;
     }
-    if (typeof query.search === 'string' && query.search.trim()) {
-      if (query.search.length > 100) throw HttpError.badRequest('search must be at most 100 characters');
-      return this.filterAndPaginate(filter, {
-        page,
-        limit,
-        search: { value: escapeRegex(query.search.trim()), fields: ['name', 'documentNumber', 'email', 'phone'] },
-        sort: { name: 1 },
-      });
-    }
-    return this.filterAndPaginate(filter, { page, limit, sort: { name: 1 } });
+    return this.filterAndPaginate(filter, {
+      page,
+      limit,
+      ...(search ? { search: { value: search, fields: ['name', 'documentNumber', 'email', 'phone'] } } : {}),
+      sort: { name: 1 },
+    });
   }
 
   /** Lista ligera de empleados activos para selectores (quién vende, quién entrega). */
@@ -86,19 +68,6 @@ class EmployeesService extends BaseService {
     return employee;
   }
 
-  /** Snapshot para trazabilidad de pagos, incluso si el empleado está inactivo. */
-  async getPaymentSnapshot(id, userId) {
-    const employee = await this.getOwned(id, userId);
-    return {
-      employeeId: employee.id ?? employee._id,
-      employeeSnapshot: {
-        name: employee.name,
-        documentType: employee.documentType || '',
-        documentNumber: employee.documentNumber || '',
-      },
-    };
-  }
-
   /**
    * Resuelve el empresa (empresa) de un empleado autenticado. Usado por el
    * scoping: garantiza que el empleado siga activo y asociado.
@@ -107,26 +76,6 @@ class EmployeesService extends BaseService {
     const employee = await this.repository.findActiveSelf(positiveInteger(employeeId, 'employeeId'));
     if (!employee) throw HttpError.forbidden('This employee account is inactive or no longer associated');
     return employee.userId;
-  }
-
-  /** Responsable de una operación (venta/compra/movimiento). */
-  async resolveResponsible(userId, employeeId, session = null) {
-    if (employeeId == null || employeeId === '') {
-      return { employeeId: null, employeeSnapshot: { name: '' } };
-    }
-    const id = positiveInteger(employeeId, 'employeeId');
-    const employee = await this.repository.findActiveResponsible(userId, id, session);
-    if (!employee) throw HttpError.badRequest('Invalid or inactive employeeId');
-    return { employeeId: employee._id, employeeSnapshot: { name: employee.name } };
-  }
-
-  async getActiveCourierSnapshot(userId, courierId, session = null) {
-    const id = positiveInteger(courierId, 'courierId');
-    const courier = await this.repository.findActiveCourier(userId, id, session);
-    if (!courier) {
-      throw HttpError.badRequest('Invalid or inactive courier (must be an active employee with courier role)');
-    }
-    return { courierId: courier._id, courierSnapshot: { name: courier.name } };
   }
 
   /**
@@ -183,6 +132,11 @@ class EmployeesService extends BaseService {
     if (data.role !== undefined && !EMPLOYEE_ROLE_TO_USER_ROLES[data.role]) {
       throw HttpError.badRequest('Invalid employee role');
     }
+    if (data.email !== undefined && String(data.email).trim().toLowerCase() !== current.email) {
+      data.email = String(data.email).trim().toLowerCase();
+      const companyWithEmail = await usersService.findByEmail(data.email);
+      if (companyWithEmail) throw HttpError.conflict('Email already registered');
+    }
     try {
       const employee = await this.updateById(employeeId, data, actorId);
       // Si cambia el rol o se inactiva, revocar las sesiones activas del empleado
@@ -195,7 +149,10 @@ class EmployeesService extends BaseService {
       this.#invalidateOptions();
       return employee;
     } catch (error) {
-      if (error?.code === 11000) throw HttpError.conflict('Employee document number already exists');
+      if (error?.code === 11000) {
+        if (error?.keyPattern?.email) throw HttpError.conflict('Email already registered');
+        throw HttpError.conflict('Employee document number already exists');
+      }
       throw error;
     }
   }
@@ -278,6 +235,7 @@ class EmployeesService extends BaseService {
   findByIdWithPassword(id) { return this.repository.findByIdWithPassword(id); }
   findByResetToken(token) { return this.repository.findByResetToken(token); }
   updateLoginSecurity(id, data) { return this.repository.updateLoginSecurity(id, data); }
+  incrementLoginAttempts(id) { return this.repository.incrementLoginAttempts(id); }
 }
 
 

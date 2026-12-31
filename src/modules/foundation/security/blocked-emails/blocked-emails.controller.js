@@ -3,7 +3,8 @@
 const { success, created, paginated } = require('../../internal');
 const { blockedEmailService } = require('./blocked-emails.service');
 const { blockedEmailCreateSchema, blockedEmailUpdateSchema } = require('./blocked-emails.validator');
-const { payload } = require('../shared/security.payload');
+
+const { check } = require('../../validate-request');
 
 class BlockedEmailsController {
 async listBlockedEmails(req, res, next) {
@@ -17,7 +18,7 @@ async listBlockedEmails(req, res, next) {
 
 async createBlockedEmail(req, res, next) {
     try {
-      const data = payload(blockedEmailCreateSchema, req, res);
+      const data = check(blockedEmailCreateSchema, req.body, req, res);
       if (!data) return;
       const entry = await blockedEmailService.createEntry(data, req.user.id);
       return created(res, entry, 'Correo bloqueado');
@@ -28,7 +29,7 @@ async createBlockedEmail(req, res, next) {
 
 async updateBlockedEmail(req, res, next) {
     try {
-      const data = payload(blockedEmailUpdateSchema, req, res);
+      const data = check(blockedEmailUpdateSchema, req.body, req, res);
       if (!data) return;
       const before = await blockedEmailService.findById(req.params.id);
       const entry = await blockedEmailService.updateEntry(req.params.id, data, req.user.id);

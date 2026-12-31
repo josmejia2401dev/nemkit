@@ -202,6 +202,7 @@ class MongoRepository extends BaseRepository {
     return { matchedCount: result.matchedCount, modifiedCount: result.modifiedCount };
   }
 
+  /** No atómico: requiere índice único sobre el filtro. */
   async upsert(filter, data, userId = null) {
     const existing = await this.model.findOne({ ...this._baseFilter(), ...filter });
     if (existing) {

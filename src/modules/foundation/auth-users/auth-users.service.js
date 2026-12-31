@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { HttpError, hashPassword, comparePassword, sha256, validatePassword } = require('../internal');
 const { ACCOUNT_TYPE } = require('../foundation.constants');
-const { getEnv, getLogger, getJwtManager, isEmailVerificationEnabled } = require('../context');
+const { getLogger, getJwtManager, isEmailVerificationEnabled } = require('../context');
 const { usersService } = require('../users/users.service');
 const { tokensService } = require('../tokens/tokens.service');
 const {
@@ -15,8 +15,9 @@ const {
   sendVerificationEmail,
 } = require('../auth-otp/otp.service');
 const { sendPasswordResetEmail } = require('../auth-reset/password-reset.email');
-const { registrationSecurity } = require('../security/guards/registration-security.service');
+const { registrationSecurity: accessSecurity } = require('../security/guards/registration-security.service');
 const { passwordResetSecurity } = require('../security/guards/password-reset-security');
+const { attemptContext } = require('../auth-context');
 const { normalizeEmail, emailDomain } = require('../security/shared/security.utils');
 const { blockedEmailService } = require('../security/blocked-emails/blocked-emails.service');
 const { blockedIpService } = require('../security/blocked-ips/blocked-ips.service');
@@ -31,19 +32,13 @@ class AuthService {
   async register(payload, deviceInfo = {}) {
     // Barreras transversales: IP, rate limit, país, listas negras y Turnstile.
     // Se ejecutan antes de crear la cuenta; todo rechazo queda auditado.
-    const attempt = await registrationSecurity.assertAllowed({
+    const attempt = await accessSecurity.assertAllowed(attemptContext(deviceInfo, {
       email: payload.email,
-      ip: deviceInfo.ip,
-      userAgent: deviceInfo.userAgent,
       turnstileToken: payload.turnstileToken,
-      country: payload.country,
-      countrySource: payload.countrySource,
-      region: payload.region,
-      locale: payload.locale,
-      timezone: payload.timezone,
+      telemetry: payload,
       requestPath: '/foundation/auth/users/register',
       eventType: 'registration',
-    });
+    }));
 
     try {
       // La aceptación de Términos y Política de Datos es obligatoria; se valida
@@ -60,7 +55,7 @@ class AuthService {
         const user = await usersService.create(userPayload);
         await this.#recordLegalAcceptance(user, legalAcceptance, deviceInfo);
         const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
-        await registrationSecurity.recordAllowed(attempt, user.id);
+        await accessSecurity.recordAllowed(attempt, user.id);
         return {
           user: this.#publicUser(user),
           company: await this.#company(user),
@@ -99,7 +94,7 @@ class AuthService {
         });
       }
 
-      await registrationSecurity.recordAllowed(attempt, user.id);
+      await accessSecurity.recordAllowed(attempt, user.id);
       return {
         user: this.#publicUser(user),
         company: await this.#company(user),
@@ -107,25 +102,17 @@ class AuthService {
         verificationEmailSent,
       };
     } catch (error) {
-      await registrationSecurity.recordFailedCreation(attempt, error);
+      await accessSecurity.recordFailedCreation(attempt, error);
       throw error;
     }
   }
 
   async login(email, password, deviceInfo = {}) {
-    const attempt = await registrationSecurity.assertAllowed({
+    const attempt = await accessSecurity.assertAllowed(attemptContext(deviceInfo, {
       email,
-      ip: deviceInfo.ip,
-      userAgent: deviceInfo.userAgent,
-      turnstileToken: deviceInfo.turnstileToken,
-      country: deviceInfo.country,
-      countrySource: deviceInfo.countrySource,
-      region: deviceInfo.region,
-      locale: deviceInfo.locale,
-      timezone: deviceInfo.timezone,
       requestPath: '/foundation/auth/users/login',
       eventType: 'login',
-    });
+    }));
 
     try {
       const user = await usersService.findByEmail(email);
@@ -133,9 +120,6 @@ class AuthService {
         getLogger().warn('Login failed', { found: false });
         throw HttpError.unauthorized('Invalid credentials');
       }
-      if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
-      await assertNotSecurityBlocked(user.email, deviceInfo.ip);
-
       if (user.security?.lockedUntil && new Date(user.security.lockedUntil) > new Date()) {
         getLogger().warn('Login rejected for temporarily locked account', {
           userId: user.id,
@@ -145,7 +129,8 @@ class AuthService {
 
       const valid = await comparePassword(password, user.passwordHash);
       if (!valid) {
-        const attempts = (user.security?.loginAttempts ?? 0) + 1;
+        const updated = await usersService.incrementLoginAttempts(user.id);
+        const attempts = updated?.security?.loginAttempts ?? 0;
         if (attempts >= MAX_LOGIN_ATTEMPTS) {
           const lockedAt = new Date();
           const lockedUntil = new Date(lockedAt.getTime() + LOCK_DURATION_MS);
@@ -170,6 +155,8 @@ class AuthService {
         throw HttpError.unauthorized('Invalid credentials');
       }
 
+      if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
+      await assertNotSecurityBlocked(user.email, deviceInfo.ip);
       if (isEmailVerificationEnabled() && user.emailVerified !== true) {
         throw new HttpError(403, 'Email is not verified', {
           code: 'EMAIL_NOT_VERIFIED',
@@ -178,7 +165,7 @@ class AuthService {
 
       await usersService.updateLoginSecurity(user.id, { 'security.loginAttempts': 0, 'security.lockedUntil': null, 'security.lastLoginAt': new Date() });
       const { accessToken, refreshToken } = await this.#createTokens(user, deviceInfo);
-      await registrationSecurity.recordAllowed(attempt, user.id);
+      await accessSecurity.recordAllowed(attempt, user.id);
       return {
         user: this.#publicUser(user),
         company: await this.#company(user),
@@ -187,7 +174,7 @@ class AuthService {
         mustChangePassword: user.security?.mustChangePassword ?? false,
       };
     } catch (error) {
-      await registrationSecurity.recordFailedLogin(attempt, error);
+      await accessSecurity.recordFailedLogin(attempt, error);
       throw error;
     }
   }
@@ -196,10 +183,13 @@ class AuthService {
     let payload;
     try { payload = getJwtManager().verifyRefreshToken(refreshTokenStr); }
     catch { throw HttpError.unauthorized('Invalid refresh token'); }
+    if (payload.type === 'employee') throw HttpError.unauthorized('Invalid refresh token');
 
     const oldId = Number(payload.jti);
     const session = await tokensService.validateSession(oldId);
-    if (!session) throw HttpError.unauthorized('Session expired or revoked');
+    if (!session || Number(session.userId) !== Number(payload.id)) {
+      throw HttpError.unauthorized('Session expired or revoked');
+    }
 
     const user = await usersService.getById(payload.id);
     if (user.recordStatus !== 'active') throw HttpError.forbidden('User inactive');
@@ -223,38 +213,28 @@ class AuthService {
     return { accessToken, refreshToken: newRefreshToken };
   }
 
-  async logout(userId, jti, audience = 'web') {
-    await tokensService.revokeByAudience(userId, audience);
-    tokensService.blacklistJti(jti, 30 * 60 * 1000);
+  async logout(_userId, jti) {
+    await tokensService.revokeSession(jti);
     return { message: 'Logged out' };
   }
 
   /**
    * Solicita reset de contraseña. Genera un token y lo guarda con expiración.
-   * Responde de forma neutra (no revela si el email existe).
-   * En un entorno real, el token se enviaría por email; aquí se retorna para MVP/dev.
+   * Respuesta neutra: no revela si el correo existe.
    */
   async forgotPassword(email, deviceInfo = {}) {
-    const attempt = await passwordResetSecurity.assertAllowed({
+    const attempt = await passwordResetSecurity.assertAllowed(attemptContext(deviceInfo, {
       email,
-      ip: deviceInfo.ip ?? null,
-      userAgent: deviceInfo.userAgent ?? null,
-      turnstileToken: deviceInfo.turnstileToken,
-      country: deviceInfo.country,
-      countrySource: deviceInfo.countrySource,
-      region: deviceInfo.region,
-      locale: deviceInfo.locale,
-      timezone: deviceInfo.timezone,
       requestPath: deviceInfo.requestPath ?? '/foundation/auth/users/forgot-password',
       eventType: 'password_reset',
-    });
+    }));
 
     try {
       const normalizedEmail = normalizeEmail(email);
       const user = await usersService.findByEmail(normalizedEmail);
       // Respuesta neutra siempre — no filtrar existencia de cuentas.
       if (!user) {
-        await registrationSecurity.recordAllowed(attempt, null);
+        await accessSecurity.recordAllowed(attempt, null);
         getLogger().info('Password reset requested', { found: false, emailSent: false });
         return { message: 'If the email exists, a reset link has been sent' };
       }
@@ -292,13 +272,10 @@ class AuthService {
         });
       }
 
-      // Solo en desarrollo se retorna el token en claro para pruebas locales.
-      const response = { message: 'If the email exists, a reset link has been sent' };
-      if (getEnv().NODE_ENV === 'development') response.resetToken = resetToken;
-      await registrationSecurity.recordAllowed(attempt, user.id);
-      return response;
+      await accessSecurity.recordAllowed(attempt, user.id);
+      return { message: 'If the email exists, a reset link has been sent' };
     } catch (error) {
-      await registrationSecurity.recordFailedPasswordReset(attempt, error);
+      await accessSecurity.recordFailedPasswordReset(attempt, error);
       throw error;
     }
   }
@@ -308,19 +285,10 @@ class AuthService {
    */
   async resetPassword(token, newPassword, deviceInfo = {}) {
     if (!token || !newPassword) throw HttpError.badRequest('Token and new password are required');
-    const attempt = await passwordResetSecurity.assertAllowed({
-      email: null,
-      ip: deviceInfo.ip ?? null,
-      userAgent: deviceInfo.userAgent ?? null,
-      turnstileToken: deviceInfo.turnstileToken,
-      country: deviceInfo.country,
-      countrySource: deviceInfo.countrySource,
-      region: deviceInfo.region,
-      locale: deviceInfo.locale,
-      timezone: deviceInfo.timezone,
+    const attempt = await passwordResetSecurity.assertAllowed(attemptContext(deviceInfo, {
       requestPath: deviceInfo.requestPath ?? '/foundation/auth/users/reset-password',
       eventType: 'password_reset',
-    });
+    }));
     try {
       const passwordError = validatePassword(newPassword);
       if (passwordError) throw HttpError.badRequest(passwordError);
@@ -350,11 +318,11 @@ class AuthService {
 
       // Revocar todas las sesiones activas por seguridad
       await tokensService.revokeAllSessions(user.id);
-      await registrationSecurity.recordAllowed(attempt, user.id);
+      await accessSecurity.recordAllowed(attempt, user.id);
 
       return { message: 'Password reset successful' };
     } catch (error) {
-      await registrationSecurity.recordFailedPasswordReset(attempt, error);
+      await accessSecurity.recordFailedPasswordReset(attempt, error);
       throw error;
     }
   }
@@ -387,13 +355,13 @@ class AuthService {
     }
 
     const config = getOtpConfig();
-    if ((verification.attempts ?? 0) >= config.maxAttempts) {
+    const reserved = await usersService.incrementVerificationAttempts(user.id, config.maxAttempts);
+    if (!reserved) {
       throw new HttpError(429, 'Too many verification attempts', { code: 'OTP_ATTEMPTS_EXCEEDED' });
     }
 
     const expected = hashCode(String(code));
     if (!safeEqual(expected, verification.codeHash)) {
-      await usersService.incrementVerificationAttempts(user.id);
       throw new HttpError(400, 'Invalid verification code', { code: 'OTP_INVALID' });
     }
 

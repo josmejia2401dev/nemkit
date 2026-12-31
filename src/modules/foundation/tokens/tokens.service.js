@@ -1,10 +1,7 @@
 'use strict';
 
-const { createMemoryCache } = require('../internal');
 const { getEnv } = require('../context');
 const { TokensRepository } = require('./tokens.repository');
-
-const jtiBlacklist = createMemoryCache({ maxSize: 10000, defaultTtlMs: 30 * 60 * 1000, policy: 'LRU' });
 
 class TokensService {
   constructor() { this.repository = new TokensRepository(); }
@@ -35,7 +32,8 @@ class TokensService {
   async rotateSession(oldId, userId, audience, deviceInfo = {}) {
     const existing = await this.repository.findValidById(oldId);
     if (!existing) return null;
-    await this.repository.deleteById(oldId);
+    // El borrado es el que reclama la rotación: si otro refresh ganó, este falla.
+    if (!(await this.repository.deleteById(oldId))) return null;
     const newSession = await this.createSession(userId, audience, deviceInfo);
     return { oldSession: existing, newSession };
   }
@@ -50,9 +48,7 @@ class TokensService {
     return !(await this.validateSession(sessionId));
   }
   async revokeByAudience(userId, audience) { return this.repository.deleteByUserAndAudience(userId, audience); }
-
-  blacklistJti(jti, ttlMs) { jtiBlacklist.set(String(jti), true, { ttlMs }); }
-  isJtiBlacklisted(jti) { return jtiBlacklist.get(String(jti)) === true; }
+  async revokeSession(id) { return this.repository.deleteById(Number(id)); }
 
   #calcExp(expiresIn) {
     const u = { s: 1000, m: 60000, h: 3600000, d: 86400000 };

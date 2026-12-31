@@ -1,4 +1,5 @@
 'use strict';
+const { escapeRegex } = require('../../query.utils');
 
 const { BaseService, HttpError } = require('../../internal');
 const { getLogger } = require('../../context');
@@ -92,7 +93,7 @@ class GeoIpService extends BaseService {
     const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || 20));
     const filter = this.#buildFilter(query);
     const search = typeof query.search === 'string' && query.search.trim()
-      ? { value: query.search.trim(), fields: ['ip', 'country', 'reportedCountry', 'countrySource'] }
+      ? { value: escapeRegex(query.search.trim()), fields: ['ip', 'country', 'reportedCountry', 'countrySource'] }
       : null;
     return this.filterAndPaginate(filter, {
       page,

@@ -135,21 +135,24 @@ function firstPublicIp(header) {
 /**
  * Resuelve la IP real del cliente.
  *
- * Todas las API se publican detrás de un proxy (Render/Cloudflare, Tailscale o
- * Docker), por eso las cabeceras se consultan siempre. Render publica los
- * servicios detrás de Cloudflare (`cdn.cloudflare.net`), así que el último
- * salto de `X-Forwarded-For` es la IP del borde y no la del cliente: por eso se
- * priorizan `CF-Connecting-IP` y `True-Client-IP`, que el borde sobrescribe y
- * el cliente no puede falsear. Si no existen se recorre `X-Forwarded-For` de
- * derecha a izquierda y se toma el primer salto público.
+ * Render publica los servicios detrás de Cloudflare (`cdn.cloudflare.net`), así
+ * que el último salto de `X-Forwarded-For` es la IP del borde y no la del
+ * cliente. Por eso se priorizan `CF-Connecting-IP` y `True-Client-IP`, pero
+ * solo cuando el par TCP es de infraestructura o de Cloudflare: un cliente que
+ * llega directo a la API no puede falsear esas cabeceras. Si no existen se
+ * recorre `X-Forwarded-For` de derecha a izquierda y se toma el primer salto
+ * público.
  */
 function resolveClientIp(req) {
   const headers = req?.headers ?? {};
   const peer = normalizeIpValue(req?.socket?.remoteAddress) ?? normalizeIpValue(req?.ip);
 
-  for (const header of EDGE_IP_HEADERS) {
-    const ip = firstPublicIp(headers[header]);
-    if (ip) return ip;
+  const edgeTrusted = isTrustedProxy(peer) || isCloudflareIp(peer);
+  if (edgeTrusted) {
+    for (const header of EDGE_IP_HEADERS) {
+      const ip = firstPublicIp(headers[header]);
+      if (ip) return ip;
+    }
   }
 
   for (const value of forwardedChain(headers['x-forwarded-for']).reverse()) {

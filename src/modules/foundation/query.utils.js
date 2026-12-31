@@ -13,7 +13,14 @@ function paginationOptions(query = {}) {
 }
 
 function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return String(value ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-module.exports = { paginationOptions, escapeRegex };
+/** Convierte un id de ruta a entero positivo o lanza 400. */
+function positiveInteger(value, field) {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isSafeInteger(n) || n < 1) throw HttpError.badRequest(`${field} must be a positive integer`);
+  return n;
+}
+
+module.exports = { paginationOptions, escapeRegex, positiveInteger };

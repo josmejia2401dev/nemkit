@@ -1,7 +1,6 @@
 'use strict';
 
 const { success, HttpError } = require('../internal');
-const { resolveClientIp } = require('../security/shared/request-context');
 const {
   setSessionCookies,
   clearSessionCookies,
@@ -9,6 +8,7 @@ const {
   getSessionCookieConfig,
   assertCsrf,
 } = require('../auth-session/session-cookies');
+const { requestPath, telemetryFrom, deviceInfo } = require('../auth-context');
 const { authService } = require('./auth-users.service');
 const {
   registerSchema,
@@ -20,28 +20,10 @@ const {
   resendVerificationSchema,
 } = require('./auth-users.validator');
 
-function check(schema, req, res) {
-  const result = schema.check(req.body ?? {}, req);
-  if (result.errorResponse) {
-    res.status(400).json(result.errorResponse);
-    return null;
-  }
-  return result.sanitized;
-}
 
-function requestPath(req) {
-  return String(req.originalUrl ?? req.path ?? '').split('?')[0] || undefined;
-}
 
-function telemetryFrom(payload) {
-  return {
-    country: payload.country,
-    countrySource: payload.countrySource,
-    region: payload.region,
-    locale: payload.locale,
-    timezone: payload.timezone,
-  };
-}
+
+const { check } = require('../validate-request');
 
 function toBodyWithSession(res, result) {
   if (!result || typeof result !== 'object') return result;
@@ -60,20 +42,20 @@ class AuthController {
 
   async register(req, res, next) {
     try {
-      const payload = check(registerSchema, req, res);
+      const payload = check(registerSchema, req.body, req, res);
       if (!payload) return;
-      const result = await this.service.register(payload, this.#device(req));
+      const result = await this.service.register(payload, deviceInfo(req));
       return success(res, toBodyWithSession(res, result), 'Registration successful', 201);
     } catch (err) { next(err); }
   }
 
   async login(req, res, next) {
     try {
-      const payload = check(loginSchema, req, res);
+      const payload = check(loginSchema, req.body, req, res);
       if (!payload) return;
       const { email, password, turnstileToken } = payload;
       const result = await this.service.login(email, password, {
-        ...this.#device(req),
+        ...deviceInfo(req),
         ...telemetryFrom(payload),
         turnstileToken,
       });
@@ -83,7 +65,7 @@ class AuthController {
 
   async refresh(req, res, next) {
     try {
-      const payload = check(refreshSchema, req, res);
+      const payload = check(refreshSchema, req.body, req, res);
       if (!payload) return;
       const bodyToken = payload.refreshToken || null;
       const cookieToken = bodyToken
@@ -94,7 +76,7 @@ class AuthController {
       if (!refreshToken) throw HttpError.unauthorized('Refresh token is required');
       if (usedCookie) assertCsrf(req, { usedCookie: true });
 
-      const result = await this.service.refresh(refreshToken, this.#device(req));
+      const result = await this.service.refresh(refreshToken, deviceInfo(req));
       const { refreshToken: _omitted, ...body } = result ?? {};
       if (result?.refreshToken) {
         const { csrfToken } = setSessionCookies(res, { refreshToken: result.refreshToken });
@@ -108,8 +90,7 @@ class AuthController {
     try {
       const cookieToken = readCookie(req, getSessionCookieConfig().refreshCookieName);
       if (cookieToken) assertCsrf(req, { usedCookie: true });
-      const audience = req.headers['x-audience'] ?? 'web';
-      const result = await this.service.logout(req.user.id, req.user.jti, audience);
+      const result = await this.service.logout(req.user.id, req.user.jti);
       clearSessionCookies(res);
       return success(res, result, 'Logged out');
     } catch (err) { next(err); }
@@ -117,12 +98,12 @@ class AuthController {
 
   async verifyEmail(req, res, next) {
     try {
-      const payload = check(verifyEmailSchema, req, res);
+      const payload = check(verifyEmailSchema, req.body, req, res);
       if (!payload) return;
       const result = await this.service.verifyEmail(
         payload.email,
         payload.code,
-        this.#device(req),
+        deviceInfo(req),
       );
       return success(res, toBodyWithSession(res, result), 'Email verified');
     } catch (err) { next(err); }
@@ -130,7 +111,7 @@ class AuthController {
 
   async resendVerification(req, res, next) {
     try {
-      const payload = check(resendVerificationSchema, req, res);
+      const payload = check(resendVerificationSchema, req.body, req, res);
       if (!payload) return;
       const result = await this.service.resendVerification(payload.email);
       return success(res, result, 'Request processed');
@@ -139,10 +120,10 @@ class AuthController {
 
   async forgotPassword(req, res, next) {
     try {
-      const payload = check(forgotPasswordSchema, req, res);
+      const payload = check(forgotPasswordSchema, req.body, req, res);
       if (!payload) return;
       const result = await this.service.forgotPassword(payload.email, {
-        ...this.#device(req),
+        ...deviceInfo(req),
         ...telemetryFrom(payload),
         turnstileToken: payload.turnstileToken,
         requestPath: requestPath(req),
@@ -153,11 +134,11 @@ class AuthController {
 
   async resetPassword(req, res, next) {
     try {
-      const payload = check(resetPasswordSchema, req, res);
+      const payload = check(resetPasswordSchema, req.body, req, res);
       if (!payload) return;
       const { token, newPassword, turnstileToken } = payload;
       const result = await this.service.resetPassword(token, newPassword, {
-        ...this.#device(req),
+        ...deviceInfo(req),
         ...telemetryFrom(payload),
         turnstileToken,
         requestPath: requestPath(req),
@@ -166,16 +147,6 @@ class AuthController {
     } catch (err) { next(err); }
   }
 
-  #device(req) {
-    return {
-      ip: resolveClientIp(req),
-      requestId: req.requestId ?? null,
-      userAgent: typeof req.headers['user-agent'] === 'string'
-        ? req.headers['user-agent'].slice(0, 512)
-        : null,
-      audience: req.headers['x-audience'] ?? 'web',
-    };
-  }
 }
 
 module.exports = { AuthController, authController: new AuthController() };

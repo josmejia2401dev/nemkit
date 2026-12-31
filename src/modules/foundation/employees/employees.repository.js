@@ -2,8 +2,9 @@
 
 const { MongoRepository, RECORD_STATUS } = require('../internal');
 const Employee = require('./employees.model');
-const { EMPLOYEE_ROLE, EMPLOYEE_STATUS } = require('../foundation.constants');
+const { EMPLOYEE_STATUS } = require('../foundation.constants');
 const { applyMongoTimeout } = require('../../../packages/adapters/mongo/mongo-query');
+const { escapeRegex } = require('../query.utils');
 
 class EmployeesRepository extends MongoRepository {
   constructor() {
@@ -21,7 +22,7 @@ class EmployeesRepository extends MongoRepository {
   async findByEmailOrDomain({ email = null, domain = null } = {}) {
     const filter = email
       ? { email }
-      : { email: { $regex: `@(?:[a-z0-9-]+\\.)*${escapeRegExp(domain)}$`, $options: 'i' } };
+      : { email: { $regex: `@(?:[a-z0-9-]+\\.)*${escapeRegex(domain)}$`, $options: 'i' } };
     const docs = await this._applyTimeout(
       this.model.find({ ...filter, ...this._baseFilter() }).select('_id email').lean(),
     );
@@ -41,34 +42,20 @@ class EmployeesRepository extends MongoRepository {
   }
 
   async updateLoginSecurity(id, data) {
-    const doc = await this.model.findOneAndUpdate({ _id: id }, data, { returnDocument: 'after' });
+    const doc = await this.model.findOneAndUpdate({ _id: id, ...this._baseFilter() }, data, { returnDocument: 'after' });
+    return this.normalizeOutput(doc);
+  }
+
+  async incrementLoginAttempts(id) {
+    const doc = await this.model.findOneAndUpdate(
+      { _id: id, ...this._baseFilter() },
+      { $inc: { 'security.loginAttempts': 1 } },
+      { returnDocument: 'after' },
+    );
     return this.normalizeOutput(doc);
   }
 
   // ── Scoping / dominio (operan sobre el empresa) ──────────────────────────
-  findActiveResponsible(userId, employeeId, session = null) {
-    let query = this.model.findOne({
-      _id: employeeId,
-      userId,
-      status: EMPLOYEE_STATUS.ACTIVE,
-      recordStatus: RECORD_STATUS.ACTIVE,
-    }).select('_id name');
-    if (session) query = query.session(session);
-    return this._applyTimeout(query.lean());
-  }
-
-  findActiveCourier(userId, courierId, session = null) {
-    let query = this.model.findOne({
-      _id: courierId,
-      userId,
-      role: EMPLOYEE_ROLE.COURIER,
-      status: EMPLOYEE_STATUS.ACTIVE,
-      recordStatus: RECORD_STATUS.ACTIVE,
-    }).select('_id name');
-    if (session) query = query.session(session);
-    return this._applyTimeout(query.lean());
-  }
-
   /** Comprueba que el empleado siga activo y asociado a su empresa (login). */
   findActiveSelf(employeeId) {
     return this._applyTimeout(this.model.findOne({
@@ -164,9 +151,5 @@ class EmployeesRepository extends MongoRepository {
   }
 }
 
-/** Escapa un literal para usarlo dentro de una expresión regular. */
-function escapeRegExp(value) {
-  return String(value ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 module.exports = { EmployeesRepository };

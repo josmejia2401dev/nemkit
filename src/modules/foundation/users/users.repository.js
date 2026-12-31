@@ -1,9 +1,10 @@
 'use strict';
 
-const { MongoRepository, RECORD_STATUS } = require('../internal');
+const { MongoRepository } = require('../internal');
 const User = require('./users.model');
 const { ACCOUNT_TYPE } = require('../foundation.constants');
 const { applyMongoTimeout } = require('../../../packages/adapters/mongo/mongo-query');
+const { escapeRegex } = require('../query.utils');
 
 class UsersRepository extends MongoRepository {
   constructor() { super(User); }
@@ -20,7 +21,7 @@ class UsersRepository extends MongoRepository {
   async findByEmailOrDomain({ email = null, domain = null } = {}) {
     const filter = email
       ? { email }
-      : { email: { $regex: `@(?:[a-z0-9-]+\\.)*${escapeRegExp(domain)}$`, $options: 'i' } };
+      : { email: { $regex: `@(?:[a-z0-9-]+\\.)*${escapeRegex(domain)}$`, $options: 'i' } };
     const docs = await this._applyTimeout(
       this.model.find({ ...filter, ...this._baseFilter() }).select('_id email').lean(),
     );
@@ -43,19 +44,6 @@ class UsersRepository extends MongoRepository {
     return this.normalizeOutput(doc);
   }
 
-  async clearEmailVerification(id) {
-    return this.model.updateOne(
-      { _id: id },
-      {
-        $set: {
-          'emailVerification.codeHash': null,
-          'emailVerification.expiresAt': null,
-          'emailVerification.attempts': 0,
-          'emailVerification.lastSentAt': null,
-        },
-      },
-    );
-  }
 
   async markEmailVerified(id) {
     return this.model.updateOne(
@@ -73,11 +61,19 @@ class UsersRepository extends MongoRepository {
     );
   }
 
-  async incrementVerificationAttempts(id) {
-    return this.model.updateOne(
-      { _id: id },
+  async incrementVerificationAttempts(id, maxAttempts = Infinity) {
+    const filter = { _id: id, ...this._baseFilter() };
+    if (Number.isFinite(maxAttempts)) {
+      filter.$or = [
+        { 'emailVerification.attempts': { $lt: maxAttempts } },
+        { 'emailVerification.attempts': null },
+      ];
+    }
+    const result = await this.model.updateOne(
+      filter,
       { $inc: { 'emailVerification.attempts': 1 } },
     );
+    return result.modifiedCount > 0;
   }
 
   async findByIdWithPassword(id) {
@@ -93,81 +89,15 @@ class UsersRepository extends MongoRepository {
   }
 
   async updateLoginSecurity(id, data) {
-    const doc = await this.model.findOneAndUpdate({ _id: id }, data, { returnDocument: 'after' });
+    const doc = await this.model.findOneAndUpdate({ _id: id, ...this._baseFilter() }, data, { returnDocument: 'after' });
     return this.normalizeOutput(doc);
   }
 
-  async createEmployeeAccount(data, actorId, session) {
-    const input = this.normalizeInput(data);
-    const [doc] = await this.model.create([{
-      ...input,
-      createdBy: actorId,
-      updatedBy: actorId,
-    }], { session });
-    return this.normalizeOutput(doc);
-  }
-
-  async updateEmployeeAccount(id, data, actorId, session) {
+  async incrementLoginAttempts(id) {
     const doc = await this.model.findOneAndUpdate(
       { _id: id, ...this._baseFilter() },
-      { $set: { ...data, updatedBy: actorId } },
-      { returnDocument: 'after', session },
-    );
-    return this.normalizeOutput(doc);
-  }
-
-  async findAvailableEmployeeByEmail(email, session = null) {
-    let query = this.model.findOne({
-      ...this._baseFilter(),
-      email,
-      accountType: ACCOUNT_TYPE.UNASSIGNED_EMPLOYEE,
-      employeeId: null,
-      userId: null,
-      recordStatus: RECORD_STATUS.INACTIVE,
-    });
-    if (session) query = query.session(session);
-    return this.normalizeOutput(await query.lean());
-  }
-
-  async associateUnassignedEmployee(id, association, actorId, session) {
-    const doc = await this.model.findOneAndUpdate(
-      {
-        ...this._baseFilter(),
-        _id: id,
-        accountType: ACCOUNT_TYPE.UNASSIGNED_EMPLOYEE,
-        employeeId: null,
-        userId: null,
-        recordStatus: RECORD_STATUS.INACTIVE,
-      },
-      { $set: { ...association, updatedBy: actorId } },
-      { returnDocument: 'after', session },
-    );
-    return this.normalizeOutput(doc);
-  }
-
-  async disassociateEmployee(id, userId, employeeId, actorId, session) {
-    const doc = await this.model.findOneAndUpdate(
-      {
-        ...this._baseFilter(),
-        _id: id,
-        userId,
-        employeeId,
-        $or: [
-          { accountType: ACCOUNT_TYPE.EMPLOYEE },
-          { accountType: null },
-        ],
-      },
-      {
-        $set: {
-          accountType: ACCOUNT_TYPE.UNASSIGNED_EMPLOYEE,
-          recordStatus: RECORD_STATUS.INACTIVE,
-          userId: null,
-          employeeId: null,
-          roles: ['USER'],
-          updatedBy: actorId,
-        },
-      },
-      { returnDocument: 'after', session },
+      { $inc: { 'security.loginAttempts': 1 } },
+      { returnDocument: 'after' },
     );
     return this.normalizeOutput(doc);
   }
@@ -257,9 +187,5 @@ class UsersRepository extends MongoRepository {
 
 }
 
-/** Escapa un literal para usarlo dentro de una expresión regular. */
-function escapeRegExp(value) {
-  return String(value ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 module.exports = { UsersRepository };

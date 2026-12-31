@@ -13,19 +13,13 @@ const {
   campaignIdSchema,
 } = require('./push.validator');
 
-function check(schema, data, req, res) {
-  const result = schema.check(data ?? {}, req);
-  if (result.errorResponse) {
-    res.status(400).json(result.errorResponse);
-    return null;
-  }
-  return result.sanitized;
-}
 
 /**
  * Identidad del dispositivo a partir de la sesión ya autenticada.
  * Los superadmins de plataforma (sin empresa) no reciben push.
  */
+const { check } = require('../validate-request');
+
 function actorFromRequest(req) {
   const user = req.user ?? {};
   const roles = Array.isArray(user.roles) ? user.roles : [];

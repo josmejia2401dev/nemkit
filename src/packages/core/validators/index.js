@@ -110,7 +110,12 @@ const validate = (data, schema) => {
       continue;
     }
 
-    if (value === undefined || value === null || value === '') {
+    if (value === '') {
+      if (rules.allowEmpty) sanitized[field] = '';
+      continue;
+    }
+
+    if (value === undefined || value === null) {
       continue;
     }
 

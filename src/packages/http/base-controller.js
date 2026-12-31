@@ -45,16 +45,18 @@ class BaseController {
    */
   getAll = async (req, res, next) => {
     try {
+      let query = req.query;
       if (this.schemas.listSchema) {
-        const { valid, errors, sanitized } = validate(req.query, this.schemas.listSchema);
+        const { valid, errors, sanitized } = validate(query, this.schemas.listSchema);
         if (!valid) return this.#validationError(res, errors, req);
-        req.query = sanitized;
+        query = sanitized;
       }
 
+      const searchValue = query.search ? String(query.search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null;
       const { data, pagination } = await this.service.filterAndPaginate({}, {
-        page: +(req.query.page ?? 1),
-        limit: +(req.query.limit ?? 20),
-        search: req.query.search ? { fields: this.searchFields ?? [], value: req.query.search } : null,
+        page: +(query.page ?? 1),
+        limit: +(query.limit ?? 20),
+        search: searchValue ? { fields: this.searchFields ?? [], value: searchValue } : null,
       });
 
       return paginated(res, data, pagination);

@@ -3,7 +3,8 @@
 const { success, created, paginated } = require('../../internal');
 const { blockedIpService } = require('./blocked-ips.service');
 const { blockedIpCreateSchema, blockedIpUpdateSchema } = require('./blocked-ips.validator');
-const { payload } = require('../shared/security.payload');
+
+const { check } = require('../../validate-request');
 
 class BlockedIpsController {
 async listBlockedIps(req, res, next) {
@@ -17,7 +18,7 @@ async listBlockedIps(req, res, next) {
 
 async createBlockedIp(req, res, next) {
     try {
-      const data = payload(blockedIpCreateSchema, req, res);
+      const data = check(blockedIpCreateSchema, req.body, req, res);
       if (!data) return;
       const entry = await blockedIpService.createEntry(data, req.user.id);
       return created(res, entry, 'IP bloqueada');
@@ -28,7 +29,7 @@ async createBlockedIp(req, res, next) {
 
 async updateBlockedIp(req, res, next) {
     try {
-      const data = payload(blockedIpUpdateSchema, req, res);
+      const data = check(blockedIpUpdateSchema, req.body, req, res);
       if (!data) return;
       const before = await blockedIpService.findById(req.params.id);
       const entry = await blockedIpService.updateEntry(req.params.id, data, req.user.id);
